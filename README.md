@@ -1,0 +1,225 @@
+# BaldSquad
+
+BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向编程初学者：提供结构化的图文教程、可在线运行的代码示例、随堂测验、学习进度与笔记、评论讨论，以及完整的后台内容管理系统。
+
+> 后续迭代计划见 [docs/ROADMAP.md](./docs/ROADMAP.md)。
+
+## ✨ 功能特性
+
+**学员端**
+- 首页：课程分类、推荐课程、学习数据统计
+- 分类 / 课程列表：按分类、难度筛选与分页
+- 教程学习页：章节目录、Markdown 渲染、代码高亮、本页目录、上一篇 / 下一篇
+- 在线运行代码：JavaScript、Python、Go 代码块可直接在浏览器中运行
+- 随堂测验：选择题作答、自动判分、答案解析
+- 学习记录：标记章节完成、收藏课程、记录个人笔记
+- 搜索：按关键字搜索课程与章节内容（带摘要）
+- 评论问答：登录后发表评论、回复、删除自己的评论
+- 个人中心：学习进度、收藏、笔记、测验统计
+
+**管理后台（`/admin`）**
+- 数据概览：用户 / 课程 / 章节 / 评论 / 运行次数 / 测验等统计与热门课程
+- 分类管理、课程管理、章节管理（Markdown 编辑器 + 实时预览 + 目录）
+- 随堂练习题目管理（题干、选项、正确答案、解析）
+- 评论管理（隐藏 / 显示 / 删除）
+- 用户管理（角色调整、禁用 / 启用）
+- 一键同步 `server/content` 下的 Markdown 教程内容
+
+## 🧱 技术栈
+
+| 模块 | 技术 |
+| --- | --- |
+| 后端 API | Go、Gin、GORM、SQLite、JWT、bcrypt |
+| 代码运行器 | 本地子进程隔离（临时目录 + 超时控制），支持 JS / Python / Go |
+| 前端 | Nuxt 3（SSR）、Vue 3、Element Plus（后台）、markdown-it、highlight.js |
+| 内容管理 | Markdown 文件 + YAML Frontmatter 同步入库，也支持后台在线编辑 |
+
+## 📁 目录结构
+
+```
+BaldSquad/
+├─ server/                     # Go 后端
+│  ├─ main.go                  # 入口：初始化数据库、同步内容、启动 HTTP 服务
+│  ├─ internal/
+│  │  ├─ config/               # 环境变量配置
+│  │  ├─ database/             # SQLite / GORM 初始化与迁移
+│  │  ├─ models/               # 数据模型（用户、分类、课程、章节、题目、进度…）
+│  │  ├─ middleware/           # JWT 认证与权限中间件
+│  │  ├─ handlers/             # 路由与业务处理（前台 / 后台 API）
+│  │  ├─ runner/               # 在线代码运行器
+│  │  └─ syncer/               # Markdown 内容同步
+│  ├─ content/                 # 教程内容（Markdown）
+│  │  ├─ frontend/             # 分类 → 课程 → 章节
+│  │  ├─ backend/
+│  │  └─ database/
+│  └─ data/                    # SQLite 数据库文件（自动生成，已 gitignore）
+├─ web/                        # Nuxt 3 前端
+│  ├─ pages/                   # 前台页面 + admin/ 后台页面
+│  ├─ components/              # QuizPanel、CommentSection、NotePanel、CourseCard
+│  ├─ composables/             # useApi / useAuth / useMarkdown
+│  ├─ layouts/                 # 前台默认布局、后台布局
+│  ├─ middleware/              # 登录校验、管理员校验
+│  └─ assets/css/main.css      # 全站样式
+├─ README.md
+└─ .gitignore
+```
+
+## 🚀 快速开始
+
+### 环境要求
+
+- Go 1.25+（首次使用依赖时 Go 工具链会自动下载所需版本）
+- Node.js 18+、pnpm 9+
+- 可选：Node.js、Python、Go 运行环境（用于「在线运行代码」功能，缺失的语言会自动禁用）
+
+### 1. 启动后端
+
+```bash
+cd server
+go run .
+```
+
+首次启动会自动完成：
+1. 创建 SQLite 数据库 `server/data/baldsquad.db`
+2. 创建管理员账号：**`admin` / `admin123456`**（使用默认密码时登录后需尽快在「学习中心 → 账号安全」修改密码）
+3. 同步 `server/content` 下的示例教程（3 个分类、5 门课程、22 个章节、23 道题目）
+
+默认监听 `http://localhost:18080`（`8080` 可能与本机其他服务冲突，可通过 `PORT` 修改）。
+
+常用环境变量（可参考 `.env.example`）：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `APP_ENV` | `development` | 运行环境；设为 `production` 时会强制校验密钥与管理密码 |
+| `PORT` | `18080` | API 服务端口 |
+| `DB_PATH` | `data/baldsquad.db` | SQLite 数据库路径 |
+| `JWT_SECRET` | `baldsquad-dev-secret-change-me` | JWT 签名密钥（生产环境必须设置为 ≥16 位且非默认值） |
+| `CONTENT_DIR` | `content` | Markdown 内容目录 |
+| `ADMIN_USER` / `ADMIN_PASS` | `admin` / `admin123456` | 初始管理员账号（仅首次创建时生效；生产环境密码须 ≥8 位且非默认值） |
+| `RUN_TIMEOUT` | `10` | 代码运行超时时间（秒） |
+| `RUN_CONCURRENCY` | `4` | 同时运行的代码任务上限，超出返回 429 |
+
+### 2. 启动前端
+
+```bash
+cd web
+pnpm install
+pnpm dev
+```
+
+访问 `http://localhost:3000`，管理后台入口 `http://localhost:3000/admin`。
+
+前端通过 Nuxt Nitro 将 `/api/**` 代理到后端，默认代理目标为 `http://127.0.0.1:18080`；如后端端口不同，可设置环境变量 `API_PROXY_TARGET` 后重启前端。
+
+### 3. 生产构建
+
+```bash
+# 后端
+cd server
+go build -o baldsquad-server.exe .    # Windows（Linux/macOS 去掉 .exe）
+./baldsquad-server.exe
+
+# 前端
+cd web
+pnpm build
+node .output/server/index.mjs         # 默认 3000 端口，可通过 PORT 指定
+```
+
+## ✍️ 编写教程内容
+
+在 `server/content/<分类 slug>/<课程 slug>/` 下按如下结构组织：
+
+```
+content/
+└─ frontend/                         # 分类目录（slug）
+   ├─ category.yaml                  # 分类信息
+   └─ javascript/                    # 课程目录（slug）
+      ├─ course.yaml                 # 课程信息
+      ├─ 01-javascript-intro.md      # 章节（文件名前缀决定排序）
+      └─ 02-variables.md
+```
+
+`category.yaml` 示例：
+
+```yaml
+name: 前端开发
+icon: 🎨
+description: 从 JavaScript 基础到 Vue 等现代框架。
+sort: 1
+```
+
+`course.yaml` 示例：
+
+```yaml
+title: JavaScript 入门教程
+summary: 零基础学习 JavaScript 核心语法。
+level: beginner        # beginner / intermediate / advanced
+tags: [JavaScript, 前端]
+sort: 1
+```
+
+章节 Markdown 使用 Frontmatter 定义标题、简介和随堂练习：
+
+````markdown
+---
+title: 变量与数据类型
+summary: 掌握 let、const 以及常见数据类型。
+quiz:
+  - question: 下列哪个关键字声明的变量可以重新赋值？
+    options:
+      - const
+      - let
+      - final
+    answer: 1
+    explanation: let 声明的变量可以重新赋值。
+---
+
+## 变量声明
+
+正文内容…
+
+```js run
+console.log("Hello, BaldSquad!");
+```
+````
+
+**在线运行代码**：在代码块语言后加上 `run` 即可在教程页显示「运行」按钮，例如 `js run`、`python run`、`go run`。
+
+修改内容后，重启后端会自动同步，也可以在后台「数据概览 → 同步 Markdown 内容」或调用 `POST /api/admin/sync-content` 手动同步。同步规则：按分类 / 课程 / 章节 slug 进行更新，不存在的文件对应的章节会被移除，后台手动创建的课程与章节不受影响。
+
+## 🔌 API 概览
+
+所有接口以 `/api` 为前缀，认证方式为请求头 `Authorization: Bearer <token>`。
+
+| 分类 | 接口 |
+| --- | --- |
+| 认证 | `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`POST /auth/password`、`GET /auth/me` |
+| 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=` |
+| 学习 | `POST /chapters/:id/progress`、`POST /courses/:id/favorite`、`GET/POST /chapters/:id/note`、`GET /me/learning` |
+| 测验 | `POST /quizzes/submit` |
+| 评论 | `GET/POST /chapters/:id/comments`、`DELETE /comments/:id` |
+| 代码运行 | `GET /run/languages`、`POST /run` |
+| 后台（需管理员） | `/admin/stats`、`/admin/categories`、`/admin/courses`、`/admin/chapters/:id`、`/admin/chapters/:id/quizzes`、`/admin/comments`、`/admin/users`、`/admin/sync-content` |
+
+## 🧪 测试与 CI
+
+```bash
+# 后端：静态检查 + 单元/集成测试
+cd server
+go vet ./...
+go test ./...
+
+# 前端：类型检查 + 生产构建
+cd web
+pnpm typecheck
+pnpm build
+```
+
+仓库已配置 GitHub Actions（[.github/workflows/ci.yml](./.github/workflows/ci.yml)），在 push / pull request 时自动执行以上检查。
+
+## ⚠️ 安全提示
+
+- 在线代码运行器当前通过**本地子进程 + 临时目录 + 超时限制**实现，适合学习与内网演示。正式对外部署时，请将 `runner` 替换为 Docker / 容器沙箱（如 gVisor、Firecracker、Judge0）并限制 CPU、内存、网络与文件系统权限。
+- 生产环境请设置 `APP_ENV=production`，并通过环境变量修改 `JWT_SECRET` 与 `ADMIN_PASS`，同时为管理后台配置 HTTPS；配置不满足要求时服务会拒绝启动。
+- 登录接口已按「IP + 账号」限制失败次数（5 次失败锁定 5 分钟）；退出登录或修改密码会使旧 Token 立即失效（基于 TokenVersion）。
+- 后台写操作会记录到 `admin_logs` 表，便于审计。
