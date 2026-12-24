@@ -27,6 +27,8 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/courses/:slug", h.GetCourse)
 	api.GET("/courses/:slug/chapters/:chapterSlug", h.GetChapter)
 	api.GET("/search", h.Search)
+	api.GET("/paths", h.ListPaths)
+	api.GET("/paths/:slug", h.GetPath)
 
 	api.POST("/chapters/:id/progress", middleware.RequireAuth(), h.MarkProgress)
 	api.GET("/chapters/:id/note", middleware.RequireAuth(), h.GetNote)
@@ -39,6 +41,11 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/run/languages", h.RunLanguages)
 	api.POST("/run", h.RunCode)
 	api.GET("/me/learning", middleware.RequireAuth(), h.MyLearning)
+	api.GET("/me/wrong-questions", middleware.RequireAuth(), h.ListWrongQuestions)
+	api.DELETE("/me/wrong-questions/:id", middleware.RequireAuth(), h.DeleteWrongQuestion)
+	api.GET("/me/notes", middleware.RequireAuth(), h.MyNotes)
+	api.GET("/me/notes/export", middleware.RequireAuth(), h.ExportNotes)
+	api.GET("/me/calendar", middleware.RequireAuth(), h.MyCalendar)
 	api.GET("/uploads/:name", h.ServeUpload)
 
 	api.POST("/analytics/pageview", h.TrackPageView)
@@ -84,6 +91,13 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		admin.PUT("/users/:id", h.AdminUpdateUser)
 
 		admin.POST("/sync-content", h.AdminSyncContent)
+
+		admin.GET("/paths", h.AdminListPaths)
+		admin.POST("/paths", h.AdminCreatePath)
+		admin.GET("/paths/:id", h.AdminGetPath)
+		admin.PUT("/paths/:id", h.AdminUpdatePath)
+		admin.DELETE("/paths/:id", h.AdminDeletePath)
+		admin.PUT("/paths/:id/courses", h.AdminSetPathCourses)
 
 		admin.GET("/analytics/overview", h.AdminAnalyticsOverview)
 		admin.GET("/analytics/content", h.AdminAnalyticsContent)

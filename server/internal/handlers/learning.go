@@ -211,6 +211,8 @@ func (h *Handler) MyLearning(c *gin.Context) {
 	var quizTotal, quizCorrect int64
 	h.DB.Model(&models.QuizAttempt{}).Where("user_id = ?", user.ID).Count(&quizTotal)
 	h.DB.Model(&models.QuizAttempt{}).Where("user_id = ? AND correct = ?", user.ID, true).Count(&quizCorrect)
+	var wrongCount int64
+	h.DB.Model(&models.WrongQuestion{}).Where("user_id = ?", user.ID).Count(&wrongCount)
 
 	c.JSON(http.StatusOK, gin.H{
 		"progress":  progressRows,
@@ -222,6 +224,7 @@ func (h *Handler) MyLearning(c *gin.Context) {
 			"notes":         len(noteRows),
 			"quiz_total":    quizTotal,
 			"quiz_correct":  quizCorrect,
+			"wrong_count":   wrongCount,
 		},
 	})
 }

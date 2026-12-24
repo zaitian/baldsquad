@@ -102,6 +102,7 @@ func main() {
 	if os.Getenv("GIN_MODE") == "" {
 		gin.SetMode(gin.ReleaseMode)
 	}
+	database.SeedDefaultPaths(db)
 	r := gin.New()
 	r.Use(middleware.RequestID(), middleware.AccessLog(), middleware.Recovery(), corsMiddleware())
 	handlers.RegisterRoutes(r, db, cfg)

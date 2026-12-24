@@ -8,6 +8,7 @@ const menus = [
   { to: '/admin/analytics', label: '运营报表', icon: '📈' },
   { to: '/admin/categories', label: '分类管理', icon: '🗂️' },
   { to: '/admin/courses', label: '课程管理', icon: '📚' },
+  { to: '/admin/paths', label: '学习路径', icon: '🧭' },
   { to: '/admin/comments', label: '评论管理', icon: '💬' },
   { to: '/admin/users', label: '用户管理', icon: '👥' }
 ]

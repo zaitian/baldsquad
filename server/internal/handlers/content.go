@@ -231,6 +231,7 @@ func (h *Handler) GetChapter(c *gin.Context) {
 	comments := h.commentRows(chapter.ID, false)
 
 	state := gin.H{"completed": completed[chapter.ID], "favorite": false, "note": ""}
+	quizStats := gin.H{"attempts": int64(0), "best_score": 0, "latest_score": 0, "records": []gin.H{}}
 	if user != nil {
 		var favCount int64
 		h.DB.Model(&models.Favorite{}).Where("user_id = ? AND course_id = ?", user.ID, course.ID).Count(&favCount)
@@ -239,17 +240,57 @@ func (h *Handler) GetChapter(c *gin.Context) {
 		if err := h.DB.Where("user_id = ? AND chapter_id = ?", user.ID, chapter.ID).First(&note).Error; err == nil {
 			state["note"] = note.Content
 		}
+
+		var attemptsCount int64
+		h.DB.Model(&models.AnalyticsEvent{}).
+			Where("type = ? AND user_id = ? AND ref_id = ?", eventQuizSubmit, user.ID, chapter.ID).
+			Count(&attemptsCount)
+		var bestScore int64
+		h.DB.Model(&models.AnalyticsEvent{}).
+			Where("type = ? AND user_id = ? AND ref_id = ?", eventQuizSubmit, user.ID, chapter.ID).
+			Select("COALESCE(MAX(value), 0)").Scan(&bestScore)
+		var events []models.AnalyticsEvent
+		h.DB.Where("type = ? AND user_id = ? AND ref_id = ?", eventQuizSubmit, user.ID, chapter.ID).
+			Order("created_at desc, id desc").Limit(5).Find(&events)
+		records := make([]gin.H, 0, len(events))
+		latest := 0
+		for i, ev := range events {
+			if i == 0 {
+				latest = int(ev.Value)
+			}
+			records = append(records, gin.H{"score": ev.Value, "created_at": ev.CreatedAt})
+		}
+		quizStats = gin.H{
+			"attempts":     attemptsCount,
+			"best_score":   int(bestScore),
+			"latest_score": latest,
+			"records":      records,
+		}
+	}
+
+	recommended := make([]gin.H, 0)
+	var related []models.Course
+	h.DB.Preload("Category").
+		Where("category_id = ? AND status = ? AND id <> ?", course.CategoryID, "published", course.ID).
+		Order("sort asc, id asc").Limit(4).Find(&related)
+	for _, rc := range related {
+		var count int64
+		h.DB.Model(&models.Chapter{}).Where("course_id = ? AND status = ?", rc.ID, "published").Count(&count)
+		recommended = append(recommended, courseCard(rc, count))
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"course":   courseCard(course, int64(len(chapters))),
-		"chapter":  gin.H{"id": chapter.ID, "title": chapter.Title, "slug": chapter.Slug, "summary": chapter.Summary, "content": chapter.Content, "sort": chapter.Sort, "updated_at": chapter.UpdatedAt},
-		"chapters": chapterRows,
-		"prev":     prev,
-		"next":     next,
-		"quizzes":  quizRows,
-		"comments": comments,
-		"state":    state,
+		"course":              courseCard(course, int64(len(chapters))),
+		"chapter":             gin.H{"id": chapter.ID, "title": chapter.Title, "slug": chapter.Slug, "summary": chapter.Summary, "content": chapter.Content, "sort": chapter.Sort, "updated_at": chapter.UpdatedAt},
+		"chapters":            chapterRows,
+		"prev":                prev,
+		"next":                next,
+		"quizzes":             quizRows,
+		"comments":            comments,
+		"state":               state,
+		"quiz_stats":          quizStats,
+		"path_positions":      h.chapterPathPositions(course.ID, chapter.ID),
+		"recommended_courses": recommended,
 	})
 }
 

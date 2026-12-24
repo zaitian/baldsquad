@@ -69,6 +69,7 @@ func (h *Handler) SubmitQuiz(c *gin.Context) {
 				Answer:  ans.Answer,
 				Correct: isCorrect,
 			})
+			recordWrongQuestions(h.DB, user.ID, quiz, isCorrect)
 		}
 	}
 	if valid == 0 {

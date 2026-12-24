@@ -230,6 +230,16 @@ useHead({
               <span>·</span>
               <span>更新于 {{ formatDate(chapter.updated_at) }}</span>
             </div>
+            <div v-if="data.path_positions?.length" class="lesson-paths">
+              <NuxtLink
+                v-for="pos in data.path_positions"
+                :key="pos.id"
+                :to="`/path/${pos.slug}`"
+                class="lesson-path-chip"
+              >
+                🧭 学习路径：{{ pos.title }} · 第 {{ pos.chapter_index }} / {{ pos.chapter_total }} 章
+              </NuxtLink>
+            </div>
             <div class="lesson-actions">
               <button
                 class="btn"
@@ -260,7 +270,13 @@ useHead({
           </NuxtLink>
         </div>
 
-        <QuizPanel v-if="data.quizzes.length" :key="`quiz-${chapter.id}`" :quizzes="data.quizzes" :chapter-id="chapter.id" />
+        <QuizPanel
+          v-if="data.quizzes.length"
+          :key="`quiz-${chapter.id}`"
+          :quizzes="data.quizzes"
+          :chapter-id="chapter.id"
+          :stats="data.quiz_stats"
+        />
 
         <NotePanel v-if="user" :key="`note-${chapter.id}-${user.id}`" :chapter-id="chapter.id" :initial="state.note" />
         <div v-else class="panel">
@@ -272,6 +288,18 @@ useHead({
         </div>
 
         <CommentSection :chapter-id="chapter.id" :comments="data.comments" @refresh="refresh()" />
+
+        <section v-if="data.recommended_courses?.length" class="learn-related">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title" style="font-size: 18px">相关课程推荐</h2>
+              <p class="section-desc">同分类的其他课程，继续拓展学习</p>
+            </div>
+          </div>
+          <div class="course-grid learn-related-grid">
+            <CourseCard v-for="rc in data.recommended_courses" :key="rc.id" :course="rc" />
+          </div>
+        </section>
       </div>
 
       <aside class="learn-toc">

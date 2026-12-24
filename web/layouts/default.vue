@@ -41,6 +41,7 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
         <nav class="nav">
           <NuxtLink to="/" class="nav-link" :class="{ active: route.path === '/' }">首页</NuxtLink>
           <NuxtLink to="/courses" class="nav-link" :class="{ active: isActive('/courses') || isActive('/category') }">全部课程</NuxtLink>
+          <NuxtLink to="/paths" class="nav-link" :class="{ active: isActive('/paths') || isActive('/path') }">学习路径</NuxtLink>
           <NuxtLink v-if="user" to="/me" class="nav-link" :class="{ active: isActive('/me') }">学习中心</NuxtLink>
           <NuxtLink v-if="isAdmin" to="/admin" class="nav-link" :class="{ active: isActive('/admin') }">管理后台</NuxtLink>
         </nav>
@@ -83,6 +84,7 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
           <nav class="mobile-nav-links">
             <NuxtLink to="/" class="mobile-nav-link" :class="{ active: route.path === '/' }">首页</NuxtLink>
             <NuxtLink to="/courses" class="mobile-nav-link" :class="{ active: isActive('/courses') || isActive('/category') }">全部课程</NuxtLink>
+            <NuxtLink to="/paths" class="mobile-nav-link" :class="{ active: isActive('/paths') || isActive('/path') }">学习路径</NuxtLink>
             <NuxtLink v-if="user" to="/me" class="mobile-nav-link" :class="{ active: isActive('/me') }">学习中心</NuxtLink>
             <NuxtLink v-if="isAdmin" to="/admin" class="mobile-nav-link" :class="{ active: isActive('/admin') }">管理后台</NuxtLink>
           </nav>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { api } = useApi()
 const { data, error, pending, refresh } = await useAsyncData('home', () => api<any>('/home'))
+const { data: pathsData } = await useAsyncData('home-paths', () => api<any>('/paths'))
 const keyword = ref('')
 
 function search() {
@@ -74,6 +75,32 @@ useHead({
             <h3 class="category-name">{{ cat.name }}</h3>
             <p class="category-desc">{{ cat.description }}</p>
             <span class="category-count">{{ cat.course_count }} 门课程 →</span>
+          </NuxtLink>
+        </div>
+      </section>
+
+      <section v-if="pathsData?.items?.length" class="section container" style="padding-top: 0">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">学习路径</h2>
+            <p class="section-desc">按顺序学习一组课程，系统掌握一项技能</p>
+          </div>
+          <NuxtLink to="/paths" class="section-more">全部路径 →</NuxtLink>
+        </div>
+        <div class="path-grid">
+          <NuxtLink v-for="path in pathsData.items" :key="path.id" :to="`/path/${path.slug}`" class="path-card">
+            <div class="path-card-head">
+              <span class="path-cover">{{ path.cover || '🧭' }}</span>
+              <div>
+                <h3 class="path-title">{{ path.title }}</h3>
+                <div class="course-meta">
+                  <span>{{ path.course_count }} 门课程</span>
+                  <span>· {{ path.total_chapters }} 个章节</span>
+                </div>
+              </div>
+            </div>
+            <p class="path-summary">{{ path.summary }}</p>
+            <span class="section-more">查看路径 →</span>
           </NuxtLink>
         </div>
       </section>

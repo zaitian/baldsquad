@@ -12,10 +12,35 @@ interface QuizResult {
   explanation: string
 }
 
-const props = defineProps<{ quizzes: Quiz[]; chapterId?: number }>()
+interface QuizStats {
+  attempts?: number
+  best_score?: number
+  latest_score?: number
+  records?: { score: number; created_at: string }[]
+}
+
+const props = defineProps<{ quizzes: Quiz[]; chapterId?: number; stats?: QuizStats }>()
 const { api } = useApi()
 const { getVisitorId, trackQuizStart } = useAnalytics()
 const started = ref(false)
+const historyStats = ref({
+  attempts: props.stats?.attempts || 0,
+  best_score: props.stats?.best_score || 0,
+  latest_score: props.stats?.latest_score || 0,
+  records: [...(props.stats?.records || [])]
+})
+
+watch(
+  () => props.stats,
+  (value) => {
+    historyStats.value = {
+      attempts: value?.attempts || 0,
+      best_score: value?.best_score || 0,
+      latest_score: value?.latest_score || 0,
+      records: [...(value?.records || [])]
+    }
+  }
+)
 
 const answers = reactive<Record<number, number>>({})
 const results = reactive<Record<number, QuizResult>>({})
@@ -58,6 +83,12 @@ async function submit() {
     score.value = res.score
     correctCount.value = res.correct
     submitted.value = true
+    historyStats.value = {
+      attempts: historyStats.value.attempts + 1,
+      best_score: Math.max(historyStats.value.best_score, res.score),
+      latest_score: res.score,
+      records: [{ score: res.score, created_at: new Date().toISOString() }, ...historyStats.value.records].slice(0, 5)
+    }
   } catch (err) {
     error.value = getErrorMessage(err, '提交失败，请稍后再试')
   } finally {
@@ -93,7 +124,12 @@ function optionClass(quiz: Quiz, index: number) {
   <div class="panel">
     <div class="panel-head">
       <span>🧩 本节练习</span>
-      <span class="muted small">共 {{ quizzes.length }} 题</span>
+      <span class="muted small">
+        共 {{ quizzes.length }} 题
+        <template v-if="historyStats.attempts">
+          · 已作答 {{ historyStats.attempts }} 次 · 历史最佳 {{ historyStats.best_score }} 分
+        </template>
+      </span>
     </div>
 
     <div v-for="(quiz, qIndex) in quizzes" :key="quiz.id" class="quiz-item">
@@ -135,6 +171,13 @@ function optionClass(quiz: Quiz, index: number) {
           {{ submitting ? '提交中…' : '提交答案' }}
         </button>
       </div>
+    </div>
+
+    <div v-if="historyStats.records.length" class="quiz-history">
+      <span class="muted small">最近作答：</span>
+      <span v-for="(record, index) in historyStats.records.slice(0, 3)" :key="index" class="tag">
+        {{ record.score }} 分 · {{ new Date(record.created_at).toLocaleString('zh-CN', { hour12: false }) }}
+      </span>
     </div>
   </div>
 </template>

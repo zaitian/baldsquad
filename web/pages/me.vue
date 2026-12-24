@@ -5,7 +5,8 @@ definePageMeta({
 
 const { api } = useApi()
 const { user, changePassword } = useAuth()
-const activeTab = ref<'progress' | 'favorites' | 'notes'>('progress')
+const activeTab = ref<'progress' | 'favorites' | 'notes' | 'wrong'>('progress')
+const wrongOverride = ref<number | null>(null)
 
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 const passwordSaving = ref(false)
@@ -51,10 +52,13 @@ const { data, pending } = await useAsyncData(
   () => api<any>('/me/learning')
 )
 
+const wrongCount = computed(() => wrongOverride.value ?? data.value?.stats?.wrong_count ?? 0)
+
 const tabs = computed(() => [
   { key: 'progress' as const, label: '学习进度', count: data.value?.progress?.length || 0 },
   { key: 'favorites' as const, label: '我的收藏', count: data.value?.favorites?.length || 0 },
-  { key: 'notes' as const, label: '我的笔记', count: data.value?.notes?.length || 0 }
+  { key: 'notes' as const, label: '我的笔记', count: data.value?.notes?.length || 0 },
+  { key: 'wrong' as const, label: '错题本', count: wrongCount.value }
 ])
 
 useHead({ title: '学习中心 - BaldSquad' })
@@ -89,7 +93,9 @@ useHead({ title: '学习中心 - BaldSquad' })
         </div>
       </div>
 
-      <div class="filter-bar">
+      <CheckinCalendar />
+
+      <div class="filter-bar" style="margin-top: 24px">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -103,7 +109,8 @@ useHead({ title: '学习中心 - BaldSquad' })
 
       <StateBlock v-if="pending" type="loading" title="正在加载学习数据…" />
 
-      <div v-else class="panel" style="margin-top: 0">
+      <template v-else>
+        <div v-if="activeTab === 'progress' || activeTab === 'favorites'" class="panel" style="margin-top: 0">
         <template v-if="activeTab === 'progress'">
           <div class="panel-head">
             <span>📖 学习进度</span>
@@ -142,27 +149,10 @@ useHead({ title: '学习中心 - BaldSquad' })
           </div>
         </template>
 
-        <template v-else>
-          <div class="panel-head">
-            <span>📝 我的笔记</span>
-            <span class="muted small">共 {{ data?.notes?.length || 0 }} 条</span>
-          </div>
-          <div v-if="data?.notes?.length">
-            <NuxtLink
-              v-for="note in data.notes"
-              :key="note.id"
-              :to="`/learn/${note.course_slug}/${note.chapter_slug}`"
-              class="chapter-row"
-              style="display: block"
-            >
-              <div class="chapter-row-title">{{ note.chapter_title }}</div>
-              <div class="chapter-row-summary" style="white-space: normal">{{ note.content }}</div>
-              <div class="muted small mt-2">{{ note.course_title }} · 点击进入章节编辑笔记 →</div>
-            </NuxtLink>
-          </div>
-          <StateBlock v-else type="empty" icon="📝" title="还没有笔记" description="在教程页面记录你的学习心得吧" />
-        </template>
-      </div>
+        </div>
+        <NotesManager v-else-if="activeTab === 'notes'" />
+        <WrongBook v-else @update:count="wrongOverride = $event" />
+      </template>
 
       <div class="panel">
         <div class="panel-head">

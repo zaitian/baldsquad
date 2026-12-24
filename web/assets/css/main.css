@@ -2142,3 +2142,406 @@ img {
     flex-direction: column;
   }
 }
+
+/* ---------- Learning paths ---------- */
+.path-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.path-card {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow);
+  transition: all 0.18s ease;
+}
+
+.path-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
+  border-color: #bfdbfe;
+}
+
+.path-card-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.path-cover {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #dbeafe, #ede9fe);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  flex-shrink: 0;
+}
+
+.path-title {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.path-summary {
+  font-size: 13.5px;
+  color: var(--text-light);
+  margin: 0 0 14px;
+  flex: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.path-progress {
+  margin-bottom: 12px;
+}
+
+.path-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--text-light);
+  margin-bottom: 5px;
+}
+
+.progress-track {
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 4px;
+  overflow: hidden;
+  flex: 1;
+}
+
+.progress-track span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.path-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.path-course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.path-course-card {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  box-shadow: var(--shadow);
+}
+
+.path-course-card.completed {
+  border-color: #86efac;
+}
+
+.path-course-order {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.path-course-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.path-course-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.path-course-title a:hover {
+  color: var(--primary);
+}
+
+.path-course-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.lesson-paths {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.lesson-path-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 12.5px;
+}
+
+.lesson-path-chip:hover {
+  background: #dbeafe;
+}
+
+.learn-related {
+  margin-top: 20px;
+}
+
+.learn-related-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.path-admin-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.path-admin-row:last-child {
+  border-bottom: none;
+}
+
+/* ---------- Wrong book ---------- */
+.wrong-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.wrong-item:last-child {
+  margin-bottom: 0;
+}
+
+.wrong-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.wrong-tag {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.wrong-source {
+  font-size: 13px;
+  color: var(--primary);
+}
+
+.wrong-question {
+  font-weight: 600;
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+
+/* ---------- Notes manager ---------- */
+.notes-search {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.notes-search input {
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  width: 200px;
+  max-width: 100%;
+}
+
+.notes-search input:focus {
+  border-color: var(--primary);
+}
+
+.note-group {
+  margin-bottom: 18px;
+}
+
+.note-group:last-child {
+  margin-bottom: 0;
+}
+
+.note-group-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 15px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.note-card {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  transition: all 0.15s ease;
+}
+
+.note-card:hover {
+  border-color: var(--primary);
+  background: #f8fbff;
+}
+
+.note-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.note-chapter {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.note-content {
+  font-size: 13.5px;
+  color: var(--text-light);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- Check-in calendar ---------- */
+.checkin-stats {
+  display: flex;
+  gap: 32px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.checkin-stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.checkin-stats strong {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--primary);
+  line-height: 1.2;
+}
+
+.checkin-stats span {
+  font-size: 12.5px;
+  color: var(--text-light);
+}
+
+.checkin-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  max-width: 420px;
+}
+
+.checkin-cell {
+  display: inline-block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 5px;
+  background: #eef2f7;
+}
+
+.checkin-cell.active {
+  background: #22c55e;
+}
+
+.checkin-legend {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.checkin-legend .checkin-cell {
+  width: 12px;
+  height: 12px;
+  aspect-ratio: auto;
+}
+
+/* ---------- Quiz history ---------- */
+.quiz-history {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 768px) {
+  .path-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .learn-related-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .path-course-card,
+  .path-admin-row {
+    flex-wrap: wrap;
+  }
+
+  .checkin-grid {
+    max-width: 100%;
+  }
+
+  .notes-search input {
+    width: 150px;
+  }
+}

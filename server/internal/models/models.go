@@ -159,3 +159,32 @@ type AnalyticsEvent struct {
 	Meta      string    `gorm:"size:255;index" json:"meta"`
 	CreatedAt time.Time `gorm:"index" json:"created_at"`
 }
+
+type LearningPath struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Title     string    `gorm:"size:200;not null" json:"title"`
+	Slug      string    `gorm:"uniqueIndex;size:120;not null" json:"slug"`
+	Summary   string    `gorm:"size:500" json:"summary"`
+	Cover     string    `gorm:"size:255" json:"cover"`
+	Level     string    `gorm:"size:16;default:beginner" json:"level"`
+	Status    string    `gorm:"size:16;default:published" json:"status"`
+	Sort      int       `gorm:"default:0" json:"sort"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type LearningPathCourse struct {
+	ID       uint `gorm:"primaryKey" json:"id"`
+	PathID   uint `gorm:"not null;index;uniqueIndex:idx_path_course" json:"path_id"`
+	CourseID uint `gorm:"not null;index;uniqueIndex:idx_path_course" json:"course_id"`
+	Sort     int  `gorm:"default:0" json:"sort"`
+}
+
+type WrongQuestion struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	UserID     uint      `gorm:"not null;index;uniqueIndex:idx_wrong_user_quiz" json:"user_id"`
+	QuizID     uint      `gorm:"not null;index;uniqueIndex:idx_wrong_user_quiz" json:"quiz_id"`
+	WrongCount int       `gorm:"default:1" json:"wrong_count"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
