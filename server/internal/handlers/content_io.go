@@ -44,6 +44,9 @@ func (h *Handler) AdminExportCourse(c *gin.Context) {
 		fail(c, http.StatusNotFound, "课程不存在")
 		return
 	}
+	if !h.requireCourseAccess(c, &course) {
+		return
+	}
 	if course.Category.ID == 0 {
 		badRequest(c, "课程缺少所属分类，无法导出")
 		return

@@ -1,0 +1,16 @@
+{
+  "name": "BaldSquad 编程学习教程",
+  "short_name": "BaldSquad",
+  "description": "面向编程初学者的在线教程学习平台，支持图文教程、在线运行代码、测验练习与离线阅读。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

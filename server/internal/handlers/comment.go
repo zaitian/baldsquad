@@ -145,6 +145,13 @@ func (h *Handler) CreateComment(c *gin.Context) {
 	}
 	comment.User = *user
 	h.notifyCommentCreated(user, &chapter, &comment)
+	h.emitWebhook("comment.created", gin.H{
+		"comment_id": comment.ID,
+		"chapter_id": chapter.ID,
+		"content":    truncateRunes(comment.Content, 120),
+		"user":       gin.H{"id": user.ID, "username": user.Username},
+		"link":       h.commentLink(chapter.ID, comment.ID),
+	})
 
 	c.JSON(http.StatusCreated, gin.H{"comment": commentRow(&comment)})
 }

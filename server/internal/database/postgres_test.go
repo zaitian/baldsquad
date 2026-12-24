@@ -62,7 +62,7 @@ func TestPostgresCopyAndQueries(t *testing.T) {
 		"users", "categories", "courses", "chapters", "quizzes", "chapter_versions",
 		"progresses", "favorites", "notes", "comments", "notifications", "quiz_attempts",
 		"run_records", "admin_logs", "analytics_events", "learning_paths",
-		"learning_path_courses", "wrong_questions",
+		"learning_path_courses", "wrong_questions", "site_settings", "api_tokens", "webhooks",
 	}
 	truncate := func() {
 		for _, table := range tables {

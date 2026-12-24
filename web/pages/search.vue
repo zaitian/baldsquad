@@ -2,6 +2,7 @@
 const route = useRoute()
 const router = useRouter()
 const { api } = useApi()
+const { t } = useLocale()
 
 const q = computed(() => String(route.query.q || '').trim())
 const type = computed(() => {
@@ -86,10 +87,10 @@ useSeo({
   <div>
     <div class="page-head">
       <div class="container">
-        <h1 class="page-title">搜索教程</h1>
+        <h1 class="page-title">{{ t('search.title') }}</h1>
         <form class="hero-search" style="margin: 16px 0 0; box-shadow: none" @submit.prevent="search">
-          <input v-model="input" type="search" placeholder="输入关键字搜索课程或章节…" />
-          <button type="submit" class="btn btn-primary">搜索</button>
+          <input v-model="input" type="search" :placeholder="t('search.placeholder')" />
+          <button type="submit" class="btn btn-primary">{{ t('search.submit') }}</button>
         </form>
       </div>
     </div>
@@ -97,14 +98,14 @@ useSeo({
     <div class="container section">
       <template v-if="!q">
         <div v-if="hotKeywords.length" class="hot-keywords">
-          <h2 class="section-title mb-4">🔥 热门搜索</h2>
+          <h2 class="section-title mb-4">{{ t('search.hot') }}</h2>
           <div class="hot-keywords-list">
             <button v-for="item in hotKeywords" :key="item.keyword" class="hot-keyword-chip" @click="searchKeyword(item.keyword)">
               {{ item.keyword }}
             </button>
           </div>
         </div>
-        <StateBlock type="empty" icon="🔍" title="请输入关键字开始搜索" description="支持搜索课程标题、简介与教程章节内容" />
+        <StateBlock type="empty" icon="🔍" :title="t('search.noQuery')" :description="t('search.noQueryDesc')" />
       </template>
 
       <template v-else>
@@ -135,12 +136,12 @@ useSeo({
         <StateBlock v-if="pending" type="loading" title="搜索中…" />
         <template v-else-if="data">
           <p class="muted mb-4 search-meta">
-            关键字「{{ q }}」共找到 {{ data.total }} 条结果
+            {{ t('search.found', { q, total: data.total }) }}
             <span class="muted small">· 耗时 {{ data.took_ms }} ms</span>
           </p>
 
           <template v-if="data.courses.length">
-            <h2 class="section-title mb-4">相关课程</h2>
+            <h2 class="section-title mb-4">{{ t('search.coursesHeading') }}</h2>
             <div class="search-course-grid" style="margin-bottom: 32px">
               <NuxtLink v-for="course in data.courses" :key="course.id" :to="`/course/${course.slug}`" class="search-course-card">
                 <div class="search-course-title" v-html="course.title_highlight || course.title"></div>
@@ -155,7 +156,7 @@ useSeo({
           </template>
 
           <template v-if="data.chapters.length">
-            <h2 class="section-title mb-4">相关章节</h2>
+            <h2 class="section-title mb-4">{{ t('search.chaptersHeading') }}</h2>
             <div class="chapter-list">
               <NuxtLink
                 v-for="ch in data.chapters"
@@ -177,8 +178,8 @@ useSeo({
             <StateBlock
               type="empty"
               icon="🔍"
-              :title="`没有找到与「${q}」相关的内容`"
-              description="换个关键字试试，或试试下面的热门搜索"
+              :title="t('search.noResults', { q })"
+              :description="t('search.noResultsDesc')"
             />
             <div v-if="hotKeywords.length" class="hot-keywords hot-keywords-empty">
               <div class="hot-keywords-list">

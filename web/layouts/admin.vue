@@ -1,22 +1,29 @@
 <script setup lang="ts">
 const route = useRoute()
 const router = useRouter()
-const { user, logout } = useAuth()
+const { user, logout, isAdmin } = useAuth()
 
 useHead({
   meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 })
 
-const menus = [
+const adminMenus = [
   { to: '/admin', label: '数据概览', icon: '📊', exact: true },
   { to: '/admin/analytics', label: '运营报表', icon: '📈' },
   { to: '/admin/runs', label: '代码运行', icon: '▶️' },
+  { to: '/admin/review', label: '内容审核', icon: '✅' },
   { to: '/admin/categories', label: '分类管理', icon: '🗂️' },
   { to: '/admin/courses', label: '课程管理', icon: '📚' },
   { to: '/admin/paths', label: '学习路径', icon: '🧭' },
   { to: '/admin/comments', label: '评论管理', icon: '💬' },
-  { to: '/admin/users', label: '用户管理', icon: '👥' }
+  { to: '/admin/users', label: '用户管理', icon: '👥' },
+  { to: '/admin/site', label: '站点设置', icon: '🎨' },
+  { to: '/admin/webhooks', label: 'Webhooks', icon: '🔗' }
 ]
+
+const staffMenus = [{ to: '/admin/courses', label: '我的课程', icon: '📚' }]
+
+const menus = computed(() => (isAdmin.value ? adminMenus : staffMenus))
 
 function isActive(menu: { to: string; exact?: boolean }) {
   if (menu.exact) return route.path === menu.to

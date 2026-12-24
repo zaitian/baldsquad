@@ -1,10 +1,14 @@
 <script setup lang="ts">
 const route = useRoute()
 const router = useRouter()
-const { user, token, fetchMe, logout, isAdmin } = useAuth()
+const { user, token, fetchMe, logout, isStaff } = useAuth()
 const { unreadCount, refreshUnread, setUnread } = useNotifications()
+const { siteConfig, loadSiteConfig } = useSiteConfig()
+const { t, toggleLocale } = useLocale()
 const keyword = ref('')
 const menuOpen = ref(false)
+
+await loadSiteConfig()
 
 if (token.value && !user.value) {
   await fetchMe()
@@ -43,38 +47,39 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
     <header class="site-header">
       <div class="container header-inner">
         <NuxtLink to="/" class="brand">
-          <span class="brand-logo">B</span>
-          <span class="brand-text">BaldSquad</span>
+          <span class="brand-logo">{{ (siteConfig.site_name || 'B').slice(0, 1).toUpperCase() }}</span>
+          <span class="brand-text">{{ siteConfig.site_name || 'BaldSquad' }}</span>
         </NuxtLink>
 
         <nav class="nav">
-          <NuxtLink to="/" class="nav-link" :class="{ active: route.path === '/' }">首页</NuxtLink>
-          <NuxtLink to="/courses" class="nav-link" :class="{ active: isActive('/courses') || isActive('/category') }">全部课程</NuxtLink>
-          <NuxtLink to="/paths" class="nav-link" :class="{ active: isActive('/paths') || isActive('/path') }">学习路径</NuxtLink>
-          <NuxtLink v-if="user" to="/me" class="nav-link" :class="{ active: isActive('/me') }">学习中心</NuxtLink>
-          <NuxtLink v-if="isAdmin" to="/admin" class="nav-link" :class="{ active: isActive('/admin') }">管理后台</NuxtLink>
+          <NuxtLink to="/" class="nav-link" :class="{ active: route.path === '/' }">{{ t('nav.home') }}</NuxtLink>
+          <NuxtLink to="/courses" class="nav-link" :class="{ active: isActive('/courses') || isActive('/category') }">{{ t('nav.courses') }}</NuxtLink>
+          <NuxtLink to="/paths" class="nav-link" :class="{ active: isActive('/paths') || isActive('/path') }">{{ t('nav.paths') }}</NuxtLink>
+          <NuxtLink v-if="user" to="/me" class="nav-link" :class="{ active: isActive('/me') }">{{ t('nav.me') }}</NuxtLink>
+          <NuxtLink v-if="isStaff" to="/admin" class="nav-link" :class="{ active: isActive('/admin') }">{{ t('nav.admin') }}</NuxtLink>
         </nav>
 
         <form class="header-search" @submit.prevent="submitSearch">
-          <input v-model="keyword" type="search" placeholder="搜索教程、课程…" aria-label="搜索教程" />
+          <input v-model="keyword" type="search" :placeholder="t('search.headerPlaceholder')" aria-label="搜索教程" />
           <span class="search-icon">🔍</span>
         </form>
 
         <div class="header-actions">
+          <button type="button" class="lang-switch" :title="t('lang.switch')" @click="toggleLocale">{{ t('lang.button') }}</button>
           <template v-if="user">
-            <NuxtLink to="/messages" class="icon-link" :class="{ active: isActive('/messages') }" title="我的消息">
+            <NuxtLink to="/messages" class="icon-link" :class="{ active: isActive('/messages') }" :title="t('nav.messages')">
               <span class="bell-icon">🔔</span>
               <span v-if="unreadCount > 0" class="nav-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
             </NuxtLink>
-            <NuxtLink to="/me" class="user-chip" title="进入学习中心">
+            <NuxtLink to="/me" class="user-chip" :title="t('nav.me')">
               <UserAvatar :user="user" size="sm" />
               <span class="small user-chip-name">{{ user.username }}</span>
             </NuxtLink>
-            <button class="btn btn-ghost btn-sm desktop-only" @click="handleLogout">退出</button>
+            <button class="btn btn-ghost btn-sm desktop-only" @click="handleLogout">{{ t('action.logout') }}</button>
           </template>
           <template v-else>
-            <NuxtLink to="/login" class="btn btn-ghost btn-sm desktop-only">登录</NuxtLink>
-            <NuxtLink to="/register" class="btn btn-primary btn-sm desktop-only">免费注册</NuxtLink>
+            <NuxtLink to="/login" class="btn btn-ghost btn-sm desktop-only">{{ t('action.login') }}</NuxtLink>
+            <NuxtLink to="/register" class="btn btn-primary btn-sm desktop-only">{{ t('action.register') }}</NuxtLink>
           </template>
           <button
             type="button"
@@ -91,18 +96,18 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
       <div v-if="menuOpen" class="mobile-nav-panel">
         <div class="container">
           <form class="mobile-search" @submit.prevent="submitSearch">
-            <input v-model="keyword" type="search" placeholder="搜索教程、课程…" aria-label="搜索教程" />
-            <button type="submit" class="btn btn-primary btn-sm">搜索</button>
+            <input v-model="keyword" type="search" :placeholder="t('search.headerPlaceholder')" aria-label="搜索教程" />
+            <button type="submit" class="btn btn-primary btn-sm">{{ t('action.search') }}</button>
           </form>
           <nav class="mobile-nav-links">
-            <NuxtLink to="/" class="mobile-nav-link" :class="{ active: route.path === '/' }">首页</NuxtLink>
-            <NuxtLink to="/courses" class="mobile-nav-link" :class="{ active: isActive('/courses') || isActive('/category') }">全部课程</NuxtLink>
-            <NuxtLink to="/paths" class="mobile-nav-link" :class="{ active: isActive('/paths') || isActive('/path') }">学习路径</NuxtLink>
-            <NuxtLink v-if="user" to="/me" class="mobile-nav-link" :class="{ active: isActive('/me') }">学习中心</NuxtLink>
+            <NuxtLink to="/" class="mobile-nav-link" :class="{ active: route.path === '/' }">{{ t('nav.home') }}</NuxtLink>
+            <NuxtLink to="/courses" class="mobile-nav-link" :class="{ active: isActive('/courses') || isActive('/category') }">{{ t('nav.courses') }}</NuxtLink>
+            <NuxtLink to="/paths" class="mobile-nav-link" :class="{ active: isActive('/paths') || isActive('/path') }">{{ t('nav.paths') }}</NuxtLink>
+            <NuxtLink v-if="user" to="/me" class="mobile-nav-link" :class="{ active: isActive('/me') }">{{ t('nav.me') }}</NuxtLink>
             <NuxtLink v-if="user" to="/messages" class="mobile-nav-link" :class="{ active: isActive('/messages') }">
-              我的消息{{ unreadCount > 0 ? `（${unreadCount}）` : '' }}
+              {{ t('nav.messages') }}{{ unreadCount > 0 ? `（${unreadCount}）` : '' }}
             </NuxtLink>
-            <NuxtLink v-if="isAdmin" to="/admin" class="mobile-nav-link" :class="{ active: isActive('/admin') }">管理后台</NuxtLink>
+            <NuxtLink v-if="isStaff" to="/admin" class="mobile-nav-link" :class="{ active: isActive('/admin') }">{{ t('nav.admin') }}</NuxtLink>
           </nav>
           <div class="mobile-nav-actions">
             <template v-if="user">
@@ -110,16 +115,21 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
                 <UserAvatar :user="user" size="sm" />
                 <span class="muted small">{{ user.username }}</span>
               </span>
-              <button class="btn btn-outline btn-sm" @click="handleLogout">退出登录</button>
+              <button class="btn btn-outline btn-sm" @click="handleLogout">{{ t('action.logoutMobile') }}</button>
             </template>
             <template v-else>
-              <NuxtLink to="/login" class="btn btn-outline btn-sm">登录</NuxtLink>
-              <NuxtLink to="/register" class="btn btn-primary btn-sm">免费注册</NuxtLink>
+              <NuxtLink to="/login" class="btn btn-outline btn-sm">{{ t('action.login') }}</NuxtLink>
+              <NuxtLink to="/register" class="btn btn-primary btn-sm">{{ t('action.register') }}</NuxtLink>
             </template>
+            <button type="button" class="btn btn-ghost btn-sm" @click="toggleLocale">{{ t('lang.button') }}</button>
           </div>
         </div>
       </div>
     </header>
+
+    <div v-if="siteConfig.announcement" class="site-announcement">
+      <div class="container">📢 {{ siteConfig.announcement }}</div>
+    </div>
 
     <main>
       <slot />
@@ -127,8 +137,8 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
 
     <footer class="site-footer">
       <div class="container">
-        <p><strong>BaldSquad</strong> · 面向编程初学者的在线教程学习平台</p>
-        <p>图文教程 · 在线运行代码 · 测验练习 · 学习进度记录</p>
+        <p><strong>{{ siteConfig.site_name || 'BaldSquad' }}</strong> · {{ t('footer.tagline') }}</p>
+        <p>{{ siteConfig.footer_text }}</p>
       </div>
     </footer>
   </div>

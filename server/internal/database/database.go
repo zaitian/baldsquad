@@ -24,6 +24,7 @@ var allModels = []any{
 	&models.Quiz{}, &models.ChapterVersion{}, &models.Progress{}, &models.Favorite{}, &models.Note{},
 	&models.Comment{}, &models.Notification{}, &models.QuizAttempt{}, &models.RunRecord{}, &models.AdminLog{},
 	&models.AnalyticsEvent{}, &models.LearningPath{}, &models.LearningPathCourse{}, &models.WrongQuestion{},
+	&models.SiteSetting{}, &models.APIToken{}, &models.Webhook{},
 }
 
 // IsSQLite reports whether the configured driver is SQLite.

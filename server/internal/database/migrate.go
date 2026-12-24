@@ -71,6 +71,15 @@ func CopyAll(src, dst *gorm.DB) (map[string]int64, error) {
 	if err := copyModel[models.WrongQuestion](src, dst, counts, "wrong_questions"); err != nil {
 		return counts, err
 	}
+	if err := copyModel[models.SiteSetting](src, dst, counts, "site_settings"); err != nil {
+		return counts, err
+	}
+	if err := copyModel[models.APIToken](src, dst, counts, "api_tokens"); err != nil {
+		return counts, err
+	}
+	if err := copyModel[models.Webhook](src, dst, counts, "webhooks"); err != nil {
+		return counts, err
+	}
 
 	for table := range counts {
 		if err := resetSequence(dst, table); err != nil {

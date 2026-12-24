@@ -40,6 +40,8 @@ type Course struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`
 	CategoryID uint      `gorm:"index;not null" json:"category_id"`
 	Category   Category  `gorm:"foreignKey:CategoryID" json:"category"`
+	OwnerID    *uint     `gorm:"index" json:"owner_id"`
+	Owner      *User     `gorm:"foreignKey:OwnerID" json:"owner,omitempty"`
 	Title      string    `gorm:"size:200;not null" json:"title"`
 	Slug       string    `gorm:"uniqueIndex;size:120;not null" json:"slug"`
 	Summary    string    `gorm:"size:500" json:"summary"`
@@ -60,10 +62,13 @@ type Chapter struct {
 	Summary    string    `gorm:"size:500" json:"summary"`
 	Content    string    `gorm:"type:text" json:"content"`
 	Sort       int       `gorm:"default:0;index:idx_chapter_course_status,priority:3" json:"sort"`
-	Status     string    `gorm:"size:16;default:published;index:idx_chapter_course_status,priority:2" json:"status"`
-	SourcePath string    `gorm:"size:255" json:"source_path"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	Status     string     `gorm:"size:16;default:published;index:idx_chapter_course_status,priority:2" json:"status"`
+	ReviewNote string     `gorm:"size:255" json:"review_note"`
+	ReviewedBy string     `gorm:"size:64" json:"reviewed_by"`
+	ReviewedAt *time.Time `json:"reviewed_at"`
+	SourcePath string     `gorm:"size:255" json:"source_path"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 type Quiz struct {
@@ -209,4 +214,35 @@ type WrongQuestion struct {
 	WrongCount int       `gorm:"default:1" json:"wrong_count"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// SiteSetting stores per-site branding / theme configuration as key/value pairs.
+type SiteSetting struct {
+	Key       string    `gorm:"primaryKey;size:64" json:"key"`
+	Value     string    `gorm:"type:text" json:"value"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// APIToken is a personal access token for the open API. Only the SHA-256 hash
+// of the token is stored; the plaintext value is shown once at creation time.
+type APIToken struct {
+	ID         uint       `gorm:"primaryKey" json:"id"`
+	UserID     uint       `gorm:"not null;index" json:"-"`
+	Name       string     `gorm:"size:64;not null" json:"name"`
+	Prefix     string     `gorm:"size:16" json:"prefix"`
+	TokenHash  string     `gorm:"size:128;uniqueIndex;not null" json:"-"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// Webhook receives asynchronous HTTP callbacks for subscribed platform events.
+type Webhook struct {
+	ID             uint       `gorm:"primaryKey" json:"id"`
+	URL            string     `gorm:"size:500;not null" json:"url"`
+	Secret         string     `gorm:"size:128" json:"secret"`
+	Events         string     `gorm:"size:255" json:"-"`
+	Active         bool       `gorm:"default:true" json:"active"`
+	LastStatus     int        `json:"last_status"`
+	LastDeliveryAt *time.Time `json:"last_delivery_at"`
+	CreatedAt      time.Time  `json:"created_at"`
 }

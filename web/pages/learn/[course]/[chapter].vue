@@ -3,6 +3,7 @@ const route = useRoute()
 const { api } = useApi()
 const { user } = useAuth()
 const { render } = useMarkdown()
+const { t } = useLocale()
 const { getVisitorId, trackDwell } = useAnalytics()
 
 const courseSlug = computed(() => String(route.params.course))
@@ -241,13 +242,13 @@ useSeo({
 
     <div v-else-if="data" class="container learn-wrap">
       <div class="learn-mobile-bar">
-        <button type="button" class="btn btn-outline btn-sm" @click="sidebarOpen = true">☰ 课程目录</button>
+        <button type="button" class="btn btn-outline btn-sm" @click="sidebarOpen = true">☰ {{ t('learn.toc') }}</button>
         <span class="muted small">第 {{ currentIndex }} / {{ data.chapters.length }} 节</span>
       </div>
       <div v-if="sidebarOpen" class="learn-drawer-mask" @click="sidebarOpen = false"></div>
       <aside class="learn-sidebar" :class="{ open: sidebarOpen }">
         <div class="drawer-head">
-          <span>课程目录</span>
+          <span>{{ t('learn.toc') }}</span>
           <button type="button" class="btn btn-ghost btn-sm" aria-label="关闭课程目录" @click="sidebarOpen = false">✕</button>
         </div>
         <div class="side-card">
@@ -300,7 +301,7 @@ useSeo({
                 :disabled="updatingProgress"
                 @click="toggleProgress"
               >
-                {{ state.completed ? '✓ 已完成本节' : '标记为已完成' }}
+                {{ state.completed ? t('learn.completed') : t('learn.complete') }}
               </button>
               <button class="btn btn-outline" :disabled="updatingFavorite" @click="toggleFavorite">
                 {{ state.favorite ? '★ 已收藏课程' : '☆ 收藏课程' }}
@@ -345,7 +346,7 @@ useSeo({
         <section v-if="data.recommended_courses?.length" class="learn-related">
           <div class="section-head">
             <div>
-              <h2 class="section-title" style="font-size: 18px">相关课程推荐</h2>
+              <h2 class="section-title" style="font-size: 18px">{{ t('learn.related') }}</h2>
               <p class="section-desc">同分类的其他课程，继续拓展学习</p>
             </div>
           </div>

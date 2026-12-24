@@ -10,6 +10,7 @@ const route = useRoute()
 const chapterId = computed(() => String(route.params.id))
 const { api } = useApi()
 const { render } = useMarkdown()
+const { isAdmin } = useAuth()
 
 const { data, pending, refresh } = await useAsyncData(
   () => `admin-chapter-${chapterId.value}`,
@@ -31,6 +32,8 @@ const versionDetailVisible = ref(false)
 const versionDetail = ref<any | null>(null)
 const restoring = ref(false)
 
+const reviewNote = computed(() => String(data.value?.chapter?.review_note || ''))
+
 function loadFromData() {
   const chapter = data.value?.chapter
   if (chapter) {
@@ -40,7 +43,8 @@ function loadFromData() {
       summary: chapter.summary,
       content: chapter.content,
       sort: chapter.sort,
-      status: chapter.status
+      // 教师 / 助教编辑已发布章节时默认提交审核
+      status: isAdmin.value ? chapter.status : chapter.status === 'published' ? 'review' : chapter.status
     })
   }
   quizzes.value = (data.value?.quizzes || []).map((q: any) => ({
@@ -276,6 +280,10 @@ useHead({ title: () => `${form.title || '章节编辑'} - BaldSquad 后台` })
     <div v-if="pending" class="admin-card">加载中…</div>
 
     <template v-else>
+      <div v-if="reviewNote" class="review-note-banner">
+        <strong>审核意见：</strong>{{ reviewNote }}
+        <span v-if="data?.chapter?.reviewed_by" class="muted small">（审核人：{{ data.chapter.reviewed_by }}）</span>
+      </div>
       <div class="admin-card">
         <el-form label-width="80px">
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px">
@@ -290,10 +298,13 @@ useHead({ title: () => `${form.title || '章节编辑'} - BaldSquad 后台` })
             </el-form-item>
             <el-form-item label="状态">
               <el-select v-model="form.status" style="width: 100%">
-                <el-option label="已发布" value="published" />
+                <el-option v-if="isAdmin" label="已发布" value="published" />
                 <el-option label="审核中" value="review" />
                 <el-option label="草稿" value="draft" />
               </el-select>
+              <div v-if="!isAdmin" class="muted small" style="margin-top: 4px">
+                发布需管理员在「内容审核」通过；修改已发布章节会重新进入审核流程
+              </div>
             </el-form-item>
           </div>
           <el-form-item label="章节简介">

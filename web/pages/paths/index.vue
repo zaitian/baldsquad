@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { api } = useApi()
+const { t } = useLocale()
 const { data, pending, error, refresh } = await useAsyncData('learning-paths', () => api<any>('/paths'))
 
 const levelText: Record<string, string> = { beginner: '入门', intermediate: '进阶', advanced: '高级' }
@@ -15,8 +16,8 @@ useSeo({
   <div>
     <div class="page-head">
       <div class="container">
-        <h1 class="page-title">学习路径</h1>
-        <p class="page-desc">按顺序学习一组课程，循序渐进掌握完整技能体系</p>
+        <h1 class="page-title">{{ t('paths.title') }}</h1>
+        <p class="page-desc">{{ t('paths.desc') }}</p>
       </div>
     </div>
 

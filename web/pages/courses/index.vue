@@ -2,6 +2,7 @@
 const route = useRoute()
 const router = useRouter()
 const { api } = useApi()
+const { t } = useLocale()
 
 const category = computed(() => (route.query.category as string) || '')
 const level = computed(() => (route.query.level as string) || '')
@@ -50,14 +51,14 @@ useSeo({
   <div>
     <div class="page-head">
       <div class="container">
-        <h1 class="page-title">全部课程</h1>
-        <p class="page-desc">共 {{ data?.total || 0 }} 门课程，选择一个方向开始学习吧</p>
+        <h1 class="page-title">{{ t('courses.title') }}</h1>
+        <p class="page-desc">{{ t('courses.desc', { count: data?.total || 0 }) }}</p>
       </div>
     </div>
 
     <div class="container section">
       <div class="filter-bar">
-        <button class="filter-chip" :class="{ active: !category }" @click="updateQuery({ category: undefined, page: 1 })">全部分类</button>
+        <button class="filter-chip" :class="{ active: !category }" @click="updateQuery({ category: undefined, page: 1 })">{{ t('courses.allCategories') }}</button>
         <button
           v-for="cat in catData?.items || []"
           :key="cat.id"

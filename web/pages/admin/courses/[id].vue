@@ -9,6 +9,7 @@ definePageMeta({
 const route = useRoute()
 const courseId = computed(() => String(route.params.id))
 const { api } = useApi()
+const { isAdmin } = useAuth()
 const keyword = ref('')
 const appliedKeyword = ref('')
 const status = ref('')
@@ -84,10 +85,11 @@ const statusTagType: Record<string, 'success' | 'warning' | 'info'> = { publishe
 
 const dialogVisible = ref(false)
 const saving = ref(false)
-const form = reactive({ title: '', slug: '', summary: '', sort: 0, status: 'published' })
+const defaultChapterStatus = isAdmin.value ? 'published' : 'draft'
+const form = reactive({ title: '', slug: '', summary: '', sort: 0, status: defaultChapterStatus })
 
 function openCreate() {
-  Object.assign(form, { title: '', slug: '', summary: '', sort: 0, status: 'published' })
+  Object.assign(form, { title: '', slug: '', summary: '', sort: 0, status: defaultChapterStatus })
   dialogVisible.value = true
 }
 
@@ -171,7 +173,7 @@ useHead({
           />
           <button class="btn btn-outline" @click="search">搜索</button>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <div v-if="isAdmin" style="display: flex; gap: 8px; flex-wrap: wrap">
           <span class="muted small" style="align-self: center">已选 {{ selected.length }} 项</span>
           <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('publish')">批量发布</button>
           <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('review')">批量审核中</button>
@@ -181,7 +183,7 @@ useHead({
       </div>
 
       <el-table v-loading="pending" :data="data?.items || []" style="width: 100%" @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="46" />
+        <el-table-column v-if="isAdmin" type="selection" width="46" />
         <el-table-column prop="sort" label="排序" width="70" />
         <el-table-column label="章节" min-width="240">
           <template #default="{ row }">
@@ -227,8 +229,8 @@ useHead({
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status" style="width: 100%">
-            <el-option label="已发布" value="published" />
-            <el-option label="审核中" value="review" />
+            <el-option v-if="isAdmin" label="已发布" value="published" />
+            <el-option label="审核中（提交管理员审核）" value="review" />
             <el-option label="草稿" value="draft" />
           </el-select>
         </el-form-item>

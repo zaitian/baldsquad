@@ -93,6 +93,9 @@ func (h *Handler) AdminListChapterVersions(c *gin.Context) {
 		fail(c, http.StatusNotFound, "章节不存在")
 		return
 	}
+	if _, ok := h.requireChapterAccess(c, &chapter); !ok {
+		return
+	}
 	var versions []models.ChapterVersion
 	h.DB.Where("chapter_id = ?", chapter.ID).Order("version desc").Find(&versions)
 	items := make([]gin.H, 0, len(versions))
@@ -123,6 +126,14 @@ func (h *Handler) AdminGetChapterVersion(c *gin.Context) {
 	versionID, err := strconv.ParseUint(c.Param("vid"), 10, 64)
 	if err != nil {
 		badRequest(c, "版本 ID 不正确")
+		return
+	}
+	var chapter models.Chapter
+	if err := h.DB.First(&chapter, chapterID).Error; err != nil {
+		fail(c, http.StatusNotFound, "章节不存在")
+		return
+	}
+	if _, ok := h.requireChapterAccess(c, &chapter); !ok {
 		return
 	}
 	var version models.ChapterVersion
@@ -165,10 +176,18 @@ func (h *Handler) AdminRestoreChapterVersion(c *gin.Context) {
 		fail(c, http.StatusNotFound, "章节不存在")
 		return
 	}
+	if _, ok := h.requireChapterAccess(c, &chapter); !ok {
+		return
+	}
 	var version models.ChapterVersion
 	if err := h.DB.Where("id = ? AND chapter_id = ?", versionID, chapter.ID).First(&version).Error; err != nil {
 		fail(c, http.StatusNotFound, "版本不存在")
 		return
+	}
+	restoredStatus := version.Status
+	if !isAdminUser(currentUser(c)) && restoredStatus == "published" {
+		// Restoring published content as staff re-enters the review flow.
+		restoredStatus = "review"
 	}
 	var quizzes []versionQuiz
 	if err := json.Unmarshal([]byte(version.QuizzesJSON), &quizzes); err != nil {
@@ -179,7 +198,7 @@ func (h *Handler) AdminRestoreChapterVersion(c *gin.Context) {
 			"title":   version.Title,
 			"summary": version.Summary,
 			"content": version.Content,
-			"status":  version.Status,
+			"status":  restoredStatus,
 		}).Error; err != nil {
 			return err
 		}

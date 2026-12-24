@@ -19,12 +19,17 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 - 搜索：基于 SQLite FTS5 的中文全文检索，支持关键字高亮、按课程 / 章节类型与分类 / 难度筛选，展示搜索耗时与热门搜索词
 - 评论问答：楼中楼多级回复、@回复与 @ 提及提醒、评论者头像（表情或上传图片）、删除自己的评论
 - 消息通知：站内消息中心，接收回复提醒、@ 提及与管理员审核通知，支持已读 / 全部已读 / 删除与未读角标
-- 个人中心：头像设置、学习进度、收藏、笔记、错题本、学习打卡、测验统计
+- 个人中心：头像设置、学习进度、收藏、笔记、错题本、学习打卡、测验统计、开放 API 访问令牌
+- 多语言 / PWA：中 / EN 界面切换（记住选择），支持安装为应用与离线阅读已访问过的章节（Service Worker + 离线提示页）
+- 站点主题：后台可配置站点名称、简介、顶部公告、页脚文案与 4 套主题配色预设
 
 **管理后台（`/admin`）**
 - 数据概览：用户 / 课程 / 章节 / 评论 / 运行次数 / 测验等统计与热门课程，同步后展示内容校验报告
 - 运营报表：页面 PV/UV、学习页停留、代码运行次数、测验完成率趋势，课程完成率、章节流失点、搜索无结果词与热门搜索词，并支持导出 CSV
 - 代码运行：运行记录（语言、状态、用户、代码与输出、耗时、运行器）、各语言与每日运行统计，支持按语言 / 状态 / 代码关键字筛选
+- 角色与权限：学员 / 教师 / 助教 / 管理员；管理员可分配课程归属教师，教师与助教只能管理自己的课程且不能直接发布章节
+- 内容审核：教师 / 助教提交「审核中」章节，管理员在「内容审核」中通过或填写意见退回
+- 站点设置：站点名称、简介、公告、页脚与主题预设；Webhooks：订阅事件（评论、章节发布、用户注册）的 HTTP 回调管理
 - 分类管理、课程管理、章节管理（Markdown 编辑器 + 实时预览 + 目录）
 - 内容生产：图片粘贴 / 拖拽上传、章节 `草稿 / 审核中 / 已发布` 流转、历史版本查看与一键回滚
 - 内容导入导出：单课程导出 zip、导入 Markdown 压缩包并输出校验报告
@@ -44,6 +49,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 | SEO | 服务端渲染 meta、canonical、Open Graph / Twitter 卡片、JSON-LD（Course / Article / BreadcrumbList）、动态 `sitemap.xml` 与 `robots.txt` |
 | 代码运行器 | 可切换：本地子进程（临时目录 + 超时）或 Docker 沙箱（只读文件系统、禁网、CPU / 内存 / 进程数限制、超时强杀），支持 JS / Python / Go / Java / C / C++ / PHP / Ruby |
 | 前端 | Nuxt 3（SSR）、Vue 3、Element Plus（后台）、markdown-it、highlight.js |
+| 平台化 | 角色权限（教师 / 助教 / 管理员）+ 内容审核、站点配置与主题预设、轻量中英文 i18n、PWA（manifest + Service Worker 离线阅读）、个人访问令牌与 Webhooks |
 | 内容管理 | Markdown 文件 + YAML Frontmatter 同步入库，也支持后台在线编辑 |
 
 ## 📁 目录结构
@@ -272,10 +278,14 @@ console.log("Hello, BaldSquad!");
 | --- | --- |
 | 健康检查 | `GET /health`（返回服务与数据库状态） |
 | 认证 | `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`POST /auth/password`、`GET /auth/me` |
-| 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=&type=&category=&level=`、`GET /search/hot`、`GET /seo/sitemap` |
+| 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=&type=&category=&level=`、`GET /search/hot`、`GET /seo/sitemap`、`GET /site/config` |
 | SEO（前端路由） | `GET /robots.txt`、`GET /sitemap.xml`（由 Nuxt 服务端路由动态生成） |
 | 学习 | `POST /chapters/:id/progress`、`POST /courses/:id/favorite`、`GET/POST /chapters/:id/note`、`GET /me/learning` |
 | 头像与消息（需登录） | `PUT /me/avatar`、`POST /me/avatar/upload`、`GET /me/notifications`、`GET /me/notifications/unread-count`、`POST /me/notifications/:id/read`、`POST /me/notifications/read-all`、`DELETE /me/notifications/:id` |
+| 开放 API 令牌（需登录） | `GET/POST /me/tokens`、`DELETE /me/tokens/:id`（令牌用于 `Authorization: Bearer bs_...` 或 `X-API-Key`，权限跟随所属用户） |
+| 内容管理（教师 / 助教 / 管理员） | `/admin/courses`、`/admin/courses/:id/chapters`、`/admin/chapters/:id`、`/admin/chapters/:id/quizzes`、`/admin/chapters/:id/versions`、`/admin/courses/:id/export`、`/admin/uploads`（教师 / 助教仅限归属自己的课程，且不能直接发布章节） |
+| 内容审核（需管理员） | `GET /admin/review/chapters`、`POST /admin/review/chapters/:id/approve`、`POST /admin/review/chapters/:id/reject`、`GET /admin/teachers` |
+| 站点与 Webhooks（需管理员） | `GET/PUT /admin/site/config`、`GET/POST /admin/webhooks`、`PUT/DELETE /admin/webhooks/:id`、`POST /admin/webhooks/:id/test` |
 | 学习路径（公开） | `GET /paths`、`GET /paths/:slug`（首次启动自动创建「前端工程师入门」「Go 后端工程师入门」示例路径） |
 | 学习增强（需登录） | `GET /me/wrong-questions`、`DELETE /me/wrong-questions/:id`、`GET /me/notes?keyword=`、`GET /me/notes/export`、`GET /me/calendar?days=70` |
 | 测验 | `POST /quizzes/submit` |

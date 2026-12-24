@@ -153,6 +153,32 @@ BASE_URL=http://127.0.0.1:18080 CONCURRENCY=10 REQUESTS=200 bash deploy/scripts/
 - 部署后可验证：`curl -s https://你的域名/robots.txt`、`curl -s https://你的域名/sitemap.xml`，以及课程页源码中的 `<link rel="canonical">` 与 `application/ld+json`
 - 后台页面、个人中心、消息中心、登录 / 注册与搜索结果页均输出 `noindex, nofollow`；不存在的课程 / 章节 / 路径返回 404 状态码
 
+### 角色权限与内容审核
+
+- 角色：`student`（学员）/ `teacher`（教师）/ `assistant`（助教）/ `admin`（管理员），在后台「用户管理」中调整
+- 管理员可在「课程管理」编辑课程时指定「归属教师」（教师 / 助教 / 管理员均可作为归属人）
+- 教师与助教：只能看到并管理归属自己的课程；可新建 / 编辑章节、题目、版本与导出课程，但章节状态只能选择「草稿 / 审核中」，不能直接发布
+- 内容审核：管理员在后台「内容审核」查看所有 `status=review` 的章节，可填写说明通过（直接发布）或填写意见退回（回到草稿，教师在章节编辑页看到审核意见）
+- 教师修改已发布章节时，保存后会自动回到「审核中」，需管理员再次通过才会重新公开
+
+### 站点设置、主题与多语言
+
+- 后台「站点设置」可配置站点名称、简介、顶部公告、页脚文案与主题预设（经典蓝 / 森林绿 / 丁香紫 / 活力橙），保存后前台立即生效（缓存自动失效）
+- 多站点部署：不同实例可设置不同的 `SITE_URL` / `.env`，并在各自后台设置独立的站点名称、公告与主题
+- 界面语言：右上角 `EN / 中文` 按钮切换中英文（使用 `bs_lang` Cookie 记住选择）；课程正文等内容仍以实际编写语言为准
+- PWA：已提供 `manifest.webmanifest`、图标与 Service Worker（`web/public/sw.js`），生产构建自动注册；需 HTTPS 才能启用离线缓存，离线时已访问过的章节与课程目录可继续阅读，未缓存页面回退到 `/offline`
+
+### 开放 API 与 Webhooks
+
+- 个人访问令牌：登录后在「学习中心 → 开放 API」创建（`bs_` 前缀，仅创建时显示一次，最多 10 个），可用于脚本 / CI 调用接口：
+  ```bash
+  curl -H "Authorization: Bearer bs_xxx" https://你的域名/api/me/learning
+  curl -H "X-API-Key: bs_xxx" https://你的域名/api/me/learning
+  ```
+  令牌权限与所属用户一致，撤销后立即失效
+- Webhooks（管理员）：后台「Webhooks」配置回调地址与订阅事件（`comment.created`、`chapter.published`、`user.registered`），每次投递带请求头 `X-BaldSquad-Event` 与 `X-BaldSquad-Signature: sha256=HMAC-SHA256(secret, body)`，可在页面发送测试通知并查看最近投递状态
+- 目前开放 API 仅提供个人令牌认证方式（复用现有 REST 接口），Webhook 无重试队列，超时 5 秒
+
 ### 本地开发（非 Docker）
 
 ```bash

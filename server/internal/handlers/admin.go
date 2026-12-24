@@ -219,6 +219,7 @@ type adminCourseRequest struct {
 	Tags       string `json:"tags"`
 	Sort       int    `json:"sort"`
 	Status     string `json:"status"`
+	OwnerID    *uint  `json:"owner_id"`
 }
 
 func (h *Handler) normalizeCourseReq(req *adminCourseRequest) string {
@@ -262,8 +263,12 @@ func (h *Handler) normalizeCourseReq(req *adminCourseRequest) string {
 }
 
 func (h *Handler) AdminListCourses(c *gin.Context) {
+	user := currentUser(c)
 	page, pageSize, offset := pageParams(c, 20)
 	query := h.DB.Model(&models.Course{})
+	if !isAdminUser(user) {
+		query = query.Where("owner_id = ?", user.ID)
+	}
 	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" {
 		like := "%" + escapeLike(keyword) + "%"
 		query = query.Where("(title LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\')", like, like)
@@ -274,20 +279,34 @@ func (h *Handler) AdminListCourses(c *gin.Context) {
 	if catID, err := strconv.ParseUint(strings.TrimSpace(c.Query("category_id")), 10, 64); err == nil && catID > 0 {
 		query = query.Where("category_id = ?", catID)
 	}
+	if ownerID, err := strconv.ParseUint(strings.TrimSpace(c.Query("owner_id")), 10, 64); err == nil && ownerID > 0 && isAdminUser(user) {
+		query = query.Where("owner_id = ?", ownerID)
+	}
 	var total int64
 	query.Count(&total)
 	var courses []models.Course
-	query.Preload("Category").Order("sort asc, id asc").Offset(offset).Limit(pageSize).Find(&courses)
+	query.Preload("Category").Preload("Owner").Order("sort asc, id asc").Offset(offset).Limit(pageSize).Find(&courses)
 	items := make([]gin.H, 0, len(courses))
 	for _, course := range courses {
 		var count int64
 		h.DB.Model(&models.Chapter{}).Where("course_id = ?", course.ID).Count(&count)
-		items = append(items, courseCard(course, count))
+		row := courseCard(course, count)
+		row["owner_id"] = course.OwnerID
+		if course.Owner != nil {
+			row["owner"] = gin.H{"id": course.Owner.ID, "username": course.Owner.Username, "role": course.Owner.Role}
+		} else {
+			row["owner"] = nil
+		}
+		var pendingReview int64
+		h.DB.Model(&models.Chapter{}).Where("course_id = ? AND status = ?", course.ID, "review").Count(&pendingReview)
+		row["pending_review_count"] = pendingReview
+		items = append(items, row)
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
 func (h *Handler) AdminCreateCourse(c *gin.Context) {
+	user := currentUser(c)
 	var req adminCourseRequest
 	if !bindJSON(c, &req) {
 		return
@@ -296,6 +315,18 @@ func (h *Handler) AdminCreateCourse(c *gin.Context) {
 		badRequest(c, msg)
 		return
 	}
+	var ownerID *uint
+	if isAdminUser(user) {
+		resolved, msg := h.resolveOwnerID(req.OwnerID)
+		if msg != "" {
+			badRequest(c, msg)
+			return
+		}
+		ownerID = resolved
+	} else {
+		uid := user.ID
+		ownerID = &uid
+	}
 	var existing int64
 	h.DB.Model(&models.Course{}).Where("slug = ?", req.Slug).Count(&existing)
 	if existing > 0 {
@@ -303,7 +334,7 @@ func (h *Handler) AdminCreateCourse(c *gin.Context) {
 		return
 	}
 	course := models.Course{
-		CategoryID: req.CategoryID, Title: req.Title, Slug: req.Slug, Summary: req.Summary,
+		CategoryID: req.CategoryID, OwnerID: ownerID, Title: req.Title, Slug: req.Slug, Summary: req.Summary,
 		Cover: req.Cover, Level: req.Level, Tags: req.Tags, Sort: req.Sort, Status: req.Status,
 	}
 	if err := h.DB.Create(&course).Error; err != nil {
@@ -314,6 +345,7 @@ func (h *Handler) AdminCreateCourse(c *gin.Context) {
 }
 
 func (h *Handler) AdminUpdateCourse(c *gin.Context) {
+	user := currentUser(c)
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		badRequest(c, "课程 ID 不正确")
@@ -322,6 +354,9 @@ func (h *Handler) AdminUpdateCourse(c *gin.Context) {
 	var course models.Course
 	if err := h.DB.First(&course, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "课程不存在")
+		return
+	}
+	if !h.requireCourseAccess(c, &course) {
 		return
 	}
 	var req adminCourseRequest
@@ -338,10 +373,19 @@ func (h *Handler) AdminUpdateCourse(c *gin.Context) {
 		badRequest(c, "课程 Slug 已存在")
 		return
 	}
-	if err := h.DB.Model(&course).Updates(map[string]any{
+	updates := map[string]any{
 		"category_id": req.CategoryID, "title": req.Title, "slug": req.Slug, "summary": req.Summary,
 		"cover": req.Cover, "level": req.Level, "tags": req.Tags, "sort": req.Sort, "status": req.Status,
-	}).Error; err != nil {
+	}
+	if isAdminUser(user) && req.OwnerID != nil {
+		ownerID, msg := h.resolveOwnerID(req.OwnerID)
+		if msg != "" {
+			badRequest(c, msg)
+			return
+		}
+		updates["owner_id"] = ownerID
+	}
+	if err := h.DB.Model(&course).Updates(updates).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "更新课程失败")
 		return
 	}
@@ -359,6 +403,9 @@ func (h *Handler) AdminDeleteCourse(c *gin.Context) {
 		fail(c, http.StatusNotFound, "课程不存在")
 		return
 	}
+	if !h.requireCourseAccess(c, &course) {
+		return
+	}
 	if err := deleteCourse(h.DB, course); err != nil {
 		fail(c, http.StatusInternalServerError, "删除课程失败")
 		return
@@ -370,16 +417,19 @@ func (h *Handler) AdminDeleteCourse(c *gin.Context) {
 
 func adminChapterRow(ch models.Chapter, quizCount int64) gin.H {
 	return gin.H{
-		"id":         ch.ID,
-		"course_id":  ch.CourseID,
-		"title":      ch.Title,
-		"slug":       ch.Slug,
-		"summary":    ch.Summary,
-		"sort":       ch.Sort,
-		"status":     ch.Status,
+		"id":          ch.ID,
+		"course_id":   ch.CourseID,
+		"title":       ch.Title,
+		"slug":        ch.Slug,
+		"summary":     ch.Summary,
+		"sort":        ch.Sort,
+		"status":      ch.Status,
+		"review_note": ch.ReviewNote,
+		"reviewed_by": ch.ReviewedBy,
+		"reviewed_at": ch.ReviewedAt,
 		"source_path": ch.SourcePath,
-		"quiz_count": quizCount,
-		"updated_at": ch.UpdatedAt,
+		"quiz_count":  quizCount,
+		"updated_at":  ch.UpdatedAt,
 	}
 }
 
@@ -392,6 +442,9 @@ func (h *Handler) AdminListChapters(c *gin.Context) {
 	var course models.Course
 	if err := h.DB.Preload("Category").First(&course, courseID).Error; err != nil {
 		fail(c, http.StatusNotFound, "课程不存在")
+		return
+	}
+	if !h.requireCourseAccess(c, &course) {
 		return
 	}
 	var total int64
@@ -425,6 +478,9 @@ func (h *Handler) AdminGetChapter(c *gin.Context) {
 	var chapter models.Chapter
 	if err := h.DB.First(&chapter, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "章节不存在")
+		return
+	}
+	if _, ok := h.requireChapterAccess(c, &chapter); !ok {
 		return
 	}
 	var course models.Course
@@ -461,16 +517,39 @@ func (h *Handler) normalizeChapterReq(req *adminChapterRequest) string {
 	if !slugPattern.MatchString(req.Slug) {
 		return "Slug 只能包含小写字母、数字和短横线"
 	}
-	if req.Status == "" {
-		req.Status = "published"
-	}
-	if req.Status != "draft" && req.Status != "review" && req.Status != "published" {
+	if req.Status != "" && req.Status != "draft" && req.Status != "review" && req.Status != "published" {
 		return "状态不正确"
 	}
 	return ""
 }
 
+// resolveChapterStatus applies role rules: teachers/assistants may only save
+// chapters as draft or review, while admins can publish directly.
+func resolveChapterStatus(user *models.User, requested, current string, creating bool) (string, bool) {
+	admin := isAdminUser(user)
+	if requested == "published" && !admin {
+		return "", false
+	}
+	if requested != "" {
+		return requested, true
+	}
+	if admin {
+		return "published", true
+	}
+	if creating {
+		return "draft", true
+	}
+	if current == "published" {
+		return "review", true
+	}
+	if current == "" {
+		return "draft", true
+	}
+	return current, true
+}
+
 func (h *Handler) AdminCreateChapter(c *gin.Context) {
+	user := currentUser(c)
 	courseID, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		badRequest(c, "课程 ID 不正确")
@@ -481,6 +560,9 @@ func (h *Handler) AdminCreateChapter(c *gin.Context) {
 		fail(c, http.StatusNotFound, "课程不存在")
 		return
 	}
+	if !h.requireCourseAccess(c, &course) {
+		return
+	}
 	var req adminChapterRequest
 	if !bindJSON(c, &req) {
 		return
@@ -489,6 +571,12 @@ func (h *Handler) AdminCreateChapter(c *gin.Context) {
 		badRequest(c, msg)
 		return
 	}
+	status, allowed := resolveChapterStatus(user, req.Status, "", true)
+	if !allowed {
+		badRequest(c, "章节发布需要管理员审核，请将状态设为「审核中」提交审核")
+		return
+	}
+	req.Status = status
 	var existing int64
 	h.DB.Model(&models.Chapter{}).Where("course_id = ? AND slug = ?", course.ID, req.Slug).Count(&existing)
 	if existing > 0 {
@@ -516,6 +604,7 @@ func (h *Handler) AdminCreateChapter(c *gin.Context) {
 }
 
 func (h *Handler) AdminUpdateChapter(c *gin.Context) {
+	user := currentUser(c)
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		badRequest(c, "章节 ID 不正确")
@@ -526,6 +615,9 @@ func (h *Handler) AdminUpdateChapter(c *gin.Context) {
 		fail(c, http.StatusNotFound, "章节不存在")
 		return
 	}
+	if _, ok := h.requireChapterAccess(c, &chapter); !ok {
+		return
+	}
 	var req adminChapterRequest
 	if !bindJSON(c, &req) {
 		return
@@ -534,6 +626,12 @@ func (h *Handler) AdminUpdateChapter(c *gin.Context) {
 		badRequest(c, msg)
 		return
 	}
+	status, allowed := resolveChapterStatus(user, req.Status, chapter.Status, false)
+	if !allowed {
+		badRequest(c, "章节发布需要管理员审核，请将状态设为「审核中」提交审核")
+		return
+	}
+	req.Status = status
 	var existing int64
 	h.DB.Model(&models.Chapter{}).Where("course_id = ? AND slug = ? AND id <> ?", chapter.CourseID, req.Slug, chapter.ID).Count(&existing)
 	if existing > 0 {
@@ -564,6 +662,9 @@ func (h *Handler) AdminDeleteChapter(c *gin.Context) {
 		fail(c, http.StatusNotFound, "章节不存在")
 		return
 	}
+	if _, ok := h.requireChapterAccess(c, &chapter); !ok {
+		return
+	}
 	if err := deleteChapter(h.DB, chapter); err != nil {
 		fail(c, http.StatusInternalServerError, "删除章节失败")
 		return
@@ -587,6 +688,9 @@ func (h *Handler) AdminSetQuizzes(c *gin.Context) {
 	var chapter models.Chapter
 	if err := h.DB.First(&chapter, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "章节不存在")
+		return
+	}
+	if _, ok := h.requireChapterAccess(c, &chapter); !ok {
 		return
 	}
 	var req struct {
@@ -808,7 +912,7 @@ func (h *Handler) AdminUpdateUser(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	if req.Role != "" && req.Role != "student" && req.Role != "admin" {
+	if req.Role != "" && req.Role != "student" && req.Role != "teacher" && req.Role != "assistant" && req.Role != "admin" {
 		badRequest(c, "角色不正确")
 		return
 	}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const route = useRoute()
 const { login, user } = useAuth()
+const { t } = useLocale()
 
 const form = reactive({ account: '', password: '' })
 const loading = ref(false)
@@ -37,26 +38,26 @@ useHead({
 <template>
   <div class="auth-page">
     <div class="auth-card">
-      <h1 class="auth-title">欢迎回来 👋</h1>
-      <p class="auth-sub">登录后可以保存学习进度、记录笔记并参与讨论</p>
+      <h1 class="auth-title">{{ t('auth.loginTitle') }}</h1>
+      <p class="auth-sub">{{ t('auth.loginSub') }}</p>
 
       <form @submit.prevent="submit">
         <div class="form-field">
-          <label class="form-label" for="account">用户名或邮箱</label>
-          <input id="account" v-model="form.account" class="form-input" type="text" placeholder="请输入用户名或邮箱" autocomplete="username" />
+          <label class="form-label" for="account">{{ t('auth.accountLabel') }}</label>
+          <input id="account" v-model="form.account" class="form-input" type="text" :placeholder="t('auth.accountPlaceholder')" autocomplete="username" />
         </div>
         <div class="form-field">
-          <label class="form-label" for="password">密码</label>
-          <input id="password" v-model="form.password" class="form-input" type="password" placeholder="请输入密码" autocomplete="current-password" />
+          <label class="form-label" for="password">{{ t('auth.passwordLabel') }}</label>
+          <input id="password" v-model="form.password" class="form-input" type="password" :placeholder="t('auth.passwordPlaceholder')" autocomplete="current-password" />
         </div>
         <p v-if="error" class="form-error">{{ error }}</p>
         <button type="submit" class="btn btn-primary btn-block" :disabled="loading">
-          {{ loading ? '登录中…' : '登录' }}
+          {{ loading ? t('auth.loggingIn') : t('auth.loginButton') }}
         </button>
       </form>
 
       <div class="auth-foot">
-        还没有账号？<NuxtLink to="/register">免费注册</NuxtLink>
+        {{ t('auth.noAccount') }}<NuxtLink to="/register">{{ t('auth.goRegister') }}</NuxtLink>
       </div>
       <div class="auth-foot" style="margin-top: 8px; color: var(--text-muted)">演示管理员账号：admin / admin123456</div>
     </div>

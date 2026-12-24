@@ -31,6 +31,7 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/paths", h.ListPaths)
 	api.GET("/paths/:slug", h.GetPath)
 	api.GET("/seo/sitemap", h.Sitemap)
+	api.GET("/site/config", h.GetSiteConfig)
 
 	api.POST("/chapters/:id/progress", middleware.RequireAuth(), h.MarkProgress)
 	api.GET("/chapters/:id/note", middleware.RequireAuth(), h.GetNote)
@@ -55,41 +56,50 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.DELETE("/me/notifications/:id", middleware.RequireAuth(), h.DeleteNotification)
 	api.PUT("/me/avatar", middleware.RequireAuth(), h.UpdateAvatar)
 	api.POST("/me/avatar/upload", middleware.RequireAuth(), h.UploadAvatar)
+	api.GET("/me/tokens", middleware.RequireAuth(), h.ListAPITokens)
+	api.POST("/me/tokens", middleware.RequireAuth(), h.CreateAPIToken)
+	api.DELETE("/me/tokens/:id", middleware.RequireAuth(), h.DeleteAPIToken)
 	api.GET("/uploads/:name", h.ServeUpload)
 
 	api.POST("/analytics/pageview", h.TrackPageView)
 	api.POST("/analytics/dwell", h.TrackDwell)
 	api.POST("/analytics/quiz-start", h.TrackQuizStart)
 
+	// Staff (admin / teacher / assistant) content management routes.
+	// Teachers and assistants are scoped to the courses they own and cannot publish chapters directly.
+	staff := api.Group("/admin", middleware.RequireAuth(), middleware.RequireStaff(), middleware.AuditAdmin(db), h.ContentCacheInvalidator())
+	{
+		staff.GET("/categories", h.AdminListCategories)
+		staff.GET("/courses", h.AdminListCourses)
+		staff.POST("/courses", h.AdminCreateCourse)
+		staff.PUT("/courses/:id", h.AdminUpdateCourse)
+		staff.DELETE("/courses/:id", h.AdminDeleteCourse)
+		staff.GET("/courses/:id/chapters", h.AdminListChapters)
+		staff.POST("/courses/:id/chapters", h.AdminCreateChapter)
+		staff.GET("/courses/:id/export", h.AdminExportCourse)
+
+		staff.GET("/chapters/:id", h.AdminGetChapter)
+		staff.PUT("/chapters/:id", h.AdminUpdateChapter)
+		staff.DELETE("/chapters/:id", h.AdminDeleteChapter)
+		staff.PUT("/chapters/:id/quizzes", h.AdminSetQuizzes)
+		staff.GET("/chapters/:id/versions", h.AdminListChapterVersions)
+		staff.GET("/chapters/:id/versions/:vid", h.AdminGetChapterVersion)
+		staff.POST("/chapters/:id/versions/:vid/restore", h.AdminRestoreChapterVersion)
+
+		staff.POST("/uploads", h.AdminUploadImage)
+	}
+
 	admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin(), middleware.AuditAdmin(db), h.ContentCacheInvalidator())
 	{
 		admin.GET("/stats", h.AdminStats)
 
-		admin.GET("/categories", h.AdminListCategories)
 		admin.POST("/categories", h.AdminCreateCategory)
 		admin.PUT("/categories/:id", h.AdminUpdateCategory)
 		admin.DELETE("/categories/:id", h.AdminDeleteCategory)
 
-		admin.GET("/courses", h.AdminListCourses)
-		admin.POST("/courses", h.AdminCreateCourse)
-		admin.PUT("/courses/:id", h.AdminUpdateCourse)
-		admin.DELETE("/courses/:id", h.AdminDeleteCourse)
-		admin.GET("/courses/:id/chapters", h.AdminListChapters)
-		admin.POST("/courses/:id/chapters", h.AdminCreateChapter)
-		admin.GET("/courses/:id/export", h.AdminExportCourse)
-
-		admin.GET("/chapters/:id", h.AdminGetChapter)
-		admin.PUT("/chapters/:id", h.AdminUpdateChapter)
-		admin.DELETE("/chapters/:id", h.AdminDeleteChapter)
-		admin.PUT("/chapters/:id/quizzes", h.AdminSetQuizzes)
-		admin.GET("/chapters/:id/versions", h.AdminListChapterVersions)
-		admin.GET("/chapters/:id/versions/:vid", h.AdminGetChapterVersion)
-		admin.POST("/chapters/:id/versions/:vid/restore", h.AdminRestoreChapterVersion)
-
 		admin.POST("/batch/courses", h.AdminBatchCourses)
 		admin.POST("/batch/chapters", h.AdminBatchChapters)
 
-		admin.POST("/uploads", h.AdminUploadImage)
 		admin.POST("/import-content", h.AdminImportContent)
 
 		admin.GET("/comments", h.AdminListComments)
@@ -98,8 +108,22 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 
 		admin.GET("/users", h.AdminListUsers)
 		admin.PUT("/users/:id", h.AdminUpdateUser)
+		admin.GET("/teachers", h.AdminListTeachers)
 
 		admin.POST("/sync-content", h.AdminSyncContent)
+
+		admin.GET("/review/chapters", h.AdminReviewChapters)
+		admin.POST("/review/chapters/:id/approve", h.AdminApproveChapter)
+		admin.POST("/review/chapters/:id/reject", h.AdminRejectChapter)
+
+		admin.GET("/site/config", h.AdminGetSiteConfig)
+		admin.PUT("/site/config", h.AdminUpdateSiteConfig)
+
+		admin.GET("/webhooks", h.AdminListWebhooks)
+		admin.POST("/webhooks", h.AdminCreateWebhook)
+		admin.PUT("/webhooks/:id", h.AdminUpdateWebhook)
+		admin.DELETE("/webhooks/:id", h.AdminDeleteWebhook)
+		admin.POST("/webhooks/:id/test", h.AdminTestWebhook)
 
 		admin.GET("/paths", h.AdminListPaths)
 		admin.POST("/paths", h.AdminCreatePath)

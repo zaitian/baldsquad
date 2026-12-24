@@ -74,6 +74,7 @@ func (h *Handler) Register(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "注册失败")
 		return
 	}
+	h.emitWebhook("user.registered", gin.H{"user_id": user.ID, "username": user.Username, "email": user.Email})
 	h.respondWithToken(c, user, "注册成功")
 }
 

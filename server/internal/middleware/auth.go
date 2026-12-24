@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
@@ -69,14 +71,43 @@ func bearerToken(c *gin.Context) string {
 	return ""
 }
 
-// OptionalAuth attaches the authenticated user when a valid token is present.
+// IsStaffRole reports whether the role can manage course content.
+func IsStaffRole(role string) bool {
+	return role == "admin" || role == "teacher" || role == "assistant"
+}
+
+// HashAPIToken returns the storage hash for a personal access token.
+func HashAPIToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// OptionalAuth attaches the authenticated user when a valid JWT or personal API
+// token (Authorization: Bearer bs_... or X-API-Key) is present.
 func OptionalAuth(secret string, db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if tokenStr := bearerToken(c); tokenStr != "" {
+		tokenStr := bearerToken(c)
+		if tokenStr == "" {
+			tokenStr = strings.TrimSpace(c.GetHeader("X-API-Key"))
+		}
+		if tokenStr != "" {
+			authenticated := false
 			if claims, err := ParseToken(tokenStr, secret); err == nil {
 				var user models.User
 				if err := db.First(&user, claims.UserID).Error; err == nil && user.Status == "active" && claims.TokenVersion == TokenVersion(user) {
 					c.Set("user", &user)
+					authenticated = true
+				}
+			}
+			if !authenticated && strings.HasPrefix(tokenStr, "bs_") {
+				var apiToken models.APIToken
+				if err := db.Where("token_hash = ?", HashAPIToken(tokenStr)).First(&apiToken).Error; err == nil {
+					var user models.User
+					if err := db.First(&user, apiToken.UserID).Error; err == nil && user.Status == "active" {
+						c.Set("user", &user)
+						now := time.Now()
+						db.Model(&models.APIToken{}).Where("id = ?", apiToken.ID).Update("last_used_at", now)
+					}
 				}
 			}
 		}
@@ -99,6 +130,18 @@ func RequireAdmin() gin.HandlerFunc {
 		user := CurrentUser(c)
 		if user == nil || user.Role != "admin" {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "需要管理员权限"})
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireStaff allows admins, teachers and assistants to access content management APIs.
+func RequireStaff() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user := CurrentUser(c)
+		if user == nil || !IsStaffRole(user.Role) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "需要教师或管理员权限"})
 			return
 		}
 		c.Next()

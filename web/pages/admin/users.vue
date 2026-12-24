@@ -26,11 +26,17 @@ function search() {
   if (!keyChanged) refresh()
 }
 
-async function toggleRole(row: any) {
-  const nextRole = row.role === 'admin' ? 'student' : 'admin'
-  const label = nextRole === 'admin' ? '设为管理员' : '设为普通学员'
+const roleLabels: Record<string, string> = {
+  student: '学员',
+  teacher: '教师',
+  assistant: '助教',
+  admin: '管理员'
+}
+
+async function updateRole(row: any, nextRole: string) {
+  if (!nextRole || nextRole === row.role) return
   try {
-    await ElMessageBox.confirm(`确定将用户「${row.username}」${label}吗？`, '确认操作', { type: 'warning' })
+    await ElMessageBox.confirm(`确定将用户「${row.username}」的角色改为「${roleLabels[nextRole] || nextRole}」吗？`, '确认操作', { type: 'warning' })
   } catch {
     return
   }
@@ -97,11 +103,20 @@ useHead({ title: '用户管理 - BaldSquad 后台' })
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="角色" width="100">
+        <el-table-column label="角色" width="150">
           <template #default="{ row }">
-            <el-tag :type="row.role === 'admin' ? 'danger' : 'info'" size="small">
-              {{ row.role === 'admin' ? '管理员' : '学员' }}
+            <el-tag v-if="row.id === me?.id" :type="row.role === 'admin' ? 'danger' : 'info'" size="small">
+              {{ roleLabels[row.role] || row.role }}
             </el-tag>
+            <el-select
+              v-else
+              :model-value="row.role"
+              size="small"
+              style="width: 108px"
+              @change="(value: string) => updateRole(row, value)"
+            >
+              <el-option v-for="(label, value) in roleLabels" :key="value" :label="label" :value="value" />
+            </el-select>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="90">
@@ -119,9 +134,6 @@ useHead({ title: '用户管理 - BaldSquad 后台' })
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <template v-if="row.id !== me?.id">
-              <el-button link type="primary" @click="toggleRole(row)">
-                {{ row.role === 'admin' ? '设为学员' : '设为管理员' }}
-              </el-button>
               <el-button link :type="row.status === 'active' ? 'danger' : 'success'" @click="toggleStatus(row)">
                 {{ row.status === 'active' ? '禁用' : '启用' }}
               </el-button>

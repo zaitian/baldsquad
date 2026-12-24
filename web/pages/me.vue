@@ -5,7 +5,7 @@ definePageMeta({
 
 const { api } = useApi()
 const { user, changePassword } = useAuth()
-const activeTab = ref<'progress' | 'favorites' | 'notes' | 'wrong'>('progress')
+const activeTab = ref<'progress' | 'favorites' | 'notes' | 'wrong' | 'tokens'>('progress')
 const wrongOverride = ref<number | null>(null)
 
 const avatarSaving = ref(false)
@@ -95,11 +95,83 @@ const { data, pending } = await useAsyncData(
 
 const wrongCount = computed(() => wrongOverride.value ?? data.value?.stats?.wrong_count ?? 0)
 
+const tokens = ref<any[]>([])
+const tokensLoaded = ref(false)
+const tokenName = ref('')
+const creatingToken = ref(false)
+const newToken = ref('')
+const tokenError = ref('')
+const tokenSuccess = ref('')
+
+async function loadTokens() {
+  try {
+    const res = await api<any>('/me/tokens')
+    tokens.value = res.items || []
+    tokensLoaded.value = true
+  } catch (err) {
+    tokenError.value = getErrorMessage(err, '加载访问令牌失败')
+  }
+}
+
+async function createToken() {
+  tokenError.value = ''
+  tokenSuccess.value = ''
+  const name = tokenName.value.trim()
+  if (!name) {
+    tokenError.value = '请填写令牌名称'
+    return
+  }
+  creatingToken.value = true
+  try {
+    const res = await api<any>('/me/tokens', { method: 'POST', body: { name } })
+    newToken.value = res.token
+    tokenName.value = ''
+    tokenSuccess.value = '令牌已创建，请立即保存，仅显示这一次'
+    await loadTokens()
+  } catch (err) {
+    tokenError.value = getErrorMessage(err, '创建令牌失败')
+  } finally {
+    creatingToken.value = false
+  }
+}
+
+async function deleteToken(item: any) {
+  if (!window.confirm(`确定撤销令牌「${item.name}」吗？撤销后使用该令牌的请求将立即失效。`)) return
+  try {
+    await api(`/me/tokens/${item.id}`, { method: 'DELETE' })
+    tokenSuccess.value = '令牌已撤销'
+    await loadTokens()
+  } catch (err) {
+    tokenError.value = getErrorMessage(err, '删除令牌失败')
+  }
+}
+
+async function copyNewToken() {
+  try {
+    await navigator.clipboard.writeText(newToken.value)
+    tokenSuccess.value = '已复制到剪贴板'
+  } catch {
+    tokenError.value = '复制失败，请手动选择复制'
+  }
+}
+
+function formatTokenTime(value: string) {
+  if (!value) return '从未使用'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return value
+  return d.toLocaleString('zh-CN', { hour12: false })
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'tokens' && !tokensLoaded.value) loadTokens()
+})
+
 const tabs = computed(() => [
   { key: 'progress' as const, label: '学习进度', count: data.value?.progress?.length || 0 },
   { key: 'favorites' as const, label: '我的收藏', count: data.value?.favorites?.length || 0 },
   { key: 'notes' as const, label: '我的笔记', count: data.value?.notes?.length || 0 },
-  { key: 'wrong' as const, label: '错题本', count: wrongCount.value }
+  { key: 'wrong' as const, label: '错题本', count: wrongCount.value },
+  { key: 'tokens' as const, label: '开放 API', count: tokens.value.length }
 ])
 
 useHead({
@@ -233,7 +305,55 @@ useHead({
 
         </div>
         <NotesManager v-else-if="activeTab === 'notes'" />
-        <WrongBook v-else @update:count="wrongOverride = $event" />
+        <WrongBook v-else-if="activeTab === 'wrong'" @update:count="wrongOverride = $event" />
+        <div v-else-if="activeTab === 'tokens'" class="panel" style="margin-top: 0">
+          <div class="panel-head">
+            <span>🔑 个人访问令牌（开放 API）</span>
+            <span class="muted small">使用 Authorization: Bearer &lt;token&gt; 或 X-API-Key 调用 API</span>
+          </div>
+          <div class="panel-body">
+            <div class="token-create-row">
+              <input
+                v-model="tokenName"
+                class="form-input"
+                placeholder="令牌名称，例如：CI 脚本 / 个人自动化"
+                maxlength="40"
+                @keyup.enter="createToken"
+              />
+              <button class="btn btn-primary" :disabled="creatingToken" @click="createToken">
+                {{ creatingToken ? '创建中…' : '创建令牌' }}
+              </button>
+            </div>
+            <p v-if="tokenError" class="form-error">{{ tokenError }}</p>
+            <p v-else-if="tokenSuccess" class="small" style="color: var(--success)">{{ tokenSuccess }}</p>
+            <div v-if="newToken" class="token-new">
+              <div class="muted small">请立即保存以下令牌（只显示一次）：</div>
+              <div class="token-value">
+                <code>{{ newToken }}</code>
+                <button class="btn btn-outline btn-sm" @click="copyNewToken">复制</button>
+              </div>
+            </div>
+            <div v-if="tokens.length" class="token-list">
+              <div v-for="item in tokens" :key="item.id" class="token-item">
+                <div>
+                  <div style="font-weight: 600">{{ item.name }}</div>
+                  <div class="muted small">
+                    前缀 <code>{{ item.prefix }}…</code> · 创建于 {{ formatTokenTime(item.created_at) }} · 最近使用：{{ formatTokenTime(item.last_used_at) }}
+                  </div>
+                </div>
+                <button class="btn btn-ghost btn-sm" @click="deleteToken(item)">撤销</button>
+              </div>
+            </div>
+            <StateBlock
+              v-else
+              type="empty"
+              compact
+              icon="🔑"
+              title="还没有访问令牌"
+              description="创建令牌后可用于脚本、CI 或第三方工具调用 BaldSquad API"
+            />
+          </div>
+        </div>
       </template>
 
       <div class="panel">

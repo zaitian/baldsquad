@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const { api } = useApi()
+const { t } = useLocale()
+const { siteConfig } = useSiteConfig()
 const { data, error, pending, refresh } = await useAsyncData('home', () => api<any>('/home'))
 const { data: pathsData } = await useAsyncData('home-paths', () => api<any>('/paths'))
 const keyword = ref('')
@@ -13,8 +15,8 @@ const config = useRuntimeConfig()
 const siteUrl = computed(() => String(config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, ''))
 
 useSeo({
-  title: 'BaldSquad · 编程学习教程',
-  description: 'BaldSquad 在线教程：JavaScript、Vue、Go、Python、SQL 零基础入门，支持在线运行代码与测验练习。',
+  title: () => `${siteConfig.value.site_name || 'BaldSquad'} · 编程学习教程`,
+  description: () => siteConfig.value.description || 'BaldSquad 在线教程：JavaScript、Vue、Go、Python、SQL 零基础入门，支持在线运行代码与测验练习。',
   path: '/',
   jsonLd: () => [
     {
@@ -38,38 +40,40 @@ useSeo({
   <div>
     <section class="hero">
       <div class="container">
-        <div class="hero-badge">✨ 边看边练 · 零基础也能学会</div>
-        <h1 class="hero-title">学编程，从 <span class="highlight">BaldSquad</span> 开始</h1>
-        <p class="hero-sub">结构化图文教程 + 可在线运行的代码示例 + 随堂测验，帮你真正掌握每一项技能。</p>
+        <div class="hero-badge">{{ t('home.badge') }}</div>
+        <h1 class="hero-title">
+          {{ t('home.heroTitlePrefix') }} <span class="highlight">{{ siteConfig.site_name || 'BaldSquad' }}</span> {{ t('home.heroTitleSuffix') }}
+        </h1>
+        <p class="hero-sub">{{ t('home.heroSub') }}</p>
         <form class="hero-search" @submit.prevent="search">
-          <input v-model="keyword" type="search" placeholder="搜索教程，例如：JavaScript、Go、SQL…" />
-          <button type="submit" class="btn btn-primary" style="padding: 10px 22px">搜索</button>
+          <input v-model="keyword" type="search" :placeholder="t('home.searchPlaceholder')" />
+          <button type="submit" class="btn btn-primary" style="padding: 10px 22px">{{ t('action.search') }}</button>
         </form>
         <div v-if="data?.stats" class="hero-stats">
           <div class="hero-stat">
             <div class="num">{{ data.stats.courses }}</div>
-            <div class="label">精品课程</div>
+            <div class="label">{{ t('home.statsCourses') }}</div>
           </div>
           <div class="hero-stat">
             <div class="num">{{ data.stats.chapters }}</div>
-            <div class="label">教程章节</div>
+            <div class="label">{{ t('home.statsChapters') }}</div>
           </div>
           <div class="hero-stat">
             <div class="num">{{ data.stats.users }}</div>
-            <div class="label">学习伙伴</div>
+            <div class="label">{{ t('home.statsLearners') }}</div>
           </div>
         </div>
       </div>
     </section>
 
     <section v-if="pending" class="container section">
-      <StateBlock type="loading" title="正在加载首页内容…" />
+      <StateBlock type="loading" :title="t('home.loading')" />
     </section>
 
     <section v-else-if="error" class="container section">
-      <StateBlock type="error" title="数据加载失败" description="请确认后端服务已启动后重试">
+      <StateBlock type="error" :title="t('home.loadError')" description="请确认后端服务已启动后重试">
         <template #action>
-          <button type="button" class="btn btn-outline" @click="refresh()">重新加载</button>
+          <button type="button" class="btn btn-outline" @click="refresh()">{{ t('home.retry') }}</button>
         </template>
       </StateBlock>
     </section>
@@ -78,10 +82,10 @@ useSeo({
       <section class="section container">
         <div class="section-head">
           <div>
-            <h2 class="section-title">教程分类</h2>
-            <p class="section-desc">按学习方向选择感兴趣的领域</p>
+            <h2 class="section-title">{{ t('home.categoriesTitle') }}</h2>
+            <p class="section-desc">{{ t('home.categoriesDesc') }}</p>
           </div>
-          <NuxtLink to="/courses" class="section-more">查看全部课程 →</NuxtLink>
+          <NuxtLink to="/courses" class="section-more">{{ t('home.viewAllCourses') }}</NuxtLink>
         </div>
         <div class="category-grid">
           <NuxtLink
@@ -101,10 +105,10 @@ useSeo({
       <section v-if="pathsData?.items?.length" class="section container" style="padding-top: 0">
         <div class="section-head">
           <div>
-            <h2 class="section-title">学习路径</h2>
-            <p class="section-desc">按顺序学习一组课程，系统掌握一项技能</p>
+            <h2 class="section-title">{{ t('home.pathsTitle') }}</h2>
+            <p class="section-desc">{{ t('home.pathsDesc') }}</p>
           </div>
-          <NuxtLink to="/paths" class="section-more">全部路径 →</NuxtLink>
+          <NuxtLink to="/paths" class="section-more">{{ t('home.viewAllPaths') }}</NuxtLink>
         </div>
         <div class="path-grid">
           <NuxtLink v-for="path in pathsData.items" :key="path.id" :to="`/path/${path.slug}`" class="path-card">
@@ -127,7 +131,7 @@ useSeo({
       <section class="section container" style="padding-top: 0">
         <div class="section-head">
           <div>
-            <h2 class="section-title">推荐课程</h2>
+            <h2 class="section-title">{{ t('home.recommendedTitle') }}</h2>
             <p class="section-desc">从零开始的系统化学习路径</p>
           </div>
           <NuxtLink to="/courses" class="section-more">更多课程 →</NuxtLink>

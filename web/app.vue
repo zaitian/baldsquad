@@ -3,6 +3,17 @@ import 'highlight.js/styles/github.css'
 
 const route = useRoute()
 const { trackPageView } = useAnalytics()
+const { siteConfig, loadSiteConfig, theme } = useSiteConfig()
+const { locale } = useLocale()
+
+await loadSiteConfig()
+
+useHead({
+  htmlAttrs: {
+    lang: () => (locale.value === 'en' ? 'en' : 'zh-CN'),
+    'data-theme': () => theme.value
+  }
+})
 
 if (import.meta.client) {
   watch(

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { register, user } = useAuth()
+const { t } = useLocale()
 
 const form = reactive({ username: '', email: '', password: '', confirm: '' })
 const loading = ref(false)
@@ -74,40 +75,40 @@ useHead({
 <template>
   <div class="auth-page">
     <div class="auth-card">
-      <h1 class="auth-title">创建账号</h1>
-      <p class="auth-sub">加入 BaldSquad，开启你的编程学习之旅</p>
+      <h1 class="auth-title">{{ t('auth.registerTitle') }}</h1>
+      <p class="auth-sub">{{ t('auth.registerSub') }}</p>
 
       <form novalidate @submit.prevent="submit">
         <div class="form-field">
-          <label class="form-label" for="username">用户名</label>
+          <label class="form-label" for="username">{{ t('auth.usernameLabel') }}</label>
           <input
             id="username"
             v-model="form.username"
             class="form-input"
             :class="{ invalid: touched.username && fieldErrors.username }"
             type="text"
-            placeholder="3-32 个字符"
+            :placeholder="t('auth.usernamePlaceholder')"
             autocomplete="username"
             @blur="touched.username = true"
           />
           <p v-if="touched.username && fieldErrors.username" class="form-field-error">{{ fieldErrors.username }}</p>
         </div>
         <div class="form-field">
-          <label class="form-label" for="email">邮箱（选填）</label>
+          <label class="form-label" for="email">{{ t('auth.emailLabel') }}</label>
           <input
             id="email"
             v-model="form.email"
             class="form-input"
             :class="{ invalid: touched.email && fieldErrors.email }"
             type="email"
-            placeholder="用于找回账号"
+            :placeholder="t('auth.emailPlaceholder')"
             autocomplete="email"
             @blur="touched.email = true"
           />
           <p v-if="touched.email && fieldErrors.email" class="form-field-error">{{ fieldErrors.email }}</p>
         </div>
         <div class="form-field">
-          <label class="form-label" for="password">密码</label>
+          <label class="form-label" for="password">{{ t('auth.passwordLabel') }}</label>
           <input
             id="password"
             v-model="form.password"
@@ -130,14 +131,14 @@ useHead({
           <p v-if="touched.password && fieldErrors.password" class="form-field-error">{{ fieldErrors.password }}</p>
         </div>
         <div class="form-field">
-          <label class="form-label" for="confirm">确认密码</label>
+          <label class="form-label" for="confirm">{{ t('auth.confirmLabel') }}</label>
           <input
             id="confirm"
             v-model="form.confirm"
             class="form-input"
             :class="{ invalid: touched.confirm && fieldErrors.confirm }"
             type="password"
-            placeholder="再次输入密码"
+            :placeholder="t('auth.confirmPlaceholder')"
             autocomplete="new-password"
             @blur="touched.confirm = true"
           />
@@ -145,12 +146,12 @@ useHead({
         </div>
         <p v-if="error" class="form-error">{{ error }}</p>
         <button type="submit" class="btn btn-primary btn-block" :disabled="loading">
-          {{ loading ? '注册中…' : '注册并登录' }}
+          {{ loading ? t('auth.registering') : t('auth.registerButton') }}
         </button>
       </form>
 
       <div class="auth-foot">
-        已有账号？<NuxtLink to="/login">立即登录</NuxtLink>
+        {{ t('auth.hasAccount') }}<NuxtLink to="/login">{{ t('auth.goLogin') }}</NuxtLink>
       </div>
     </div>
   </div>

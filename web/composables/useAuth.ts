@@ -70,6 +70,8 @@ export function useAuth() {
 
   const isLoggedIn = computed(() => !!token.value && !!user.value)
   const isAdmin = computed(() => user.value?.role === 'admin')
+  const isTeacher = computed(() => user.value?.role === 'teacher' || user.value?.role === 'assistant')
+  const isStaff = computed(() => isAdmin.value || isTeacher.value)
 
-  return { token, user, fetchMe, login, register, logout, changePassword, isLoggedIn, isAdmin }
+  return { token, user, fetchMe, login, register, logout, changePassword, isLoggedIn, isAdmin, isTeacher, isStaff }
 }

@@ -7,6 +7,7 @@ definePageMeta({
 })
 
 const { api } = useApi()
+const { isAdmin } = useAuth()
 const keyword = ref('')
 const appliedKeyword = ref('')
 const status = ref('')
@@ -19,6 +20,9 @@ const importing = ref(false)
 const importInputRef = ref<HTMLInputElement | null>(null)
 
 const { data: catData } = await useAsyncData('admin-categories-options', () => api<any>('/admin/categories'))
+const { data: teacherData } = await useAsyncData('admin-teachers-options', () =>
+  isAdmin.value ? api<any>('/admin/teachers') : Promise.resolve({ items: [] })
+)
 
 const { data, pending, refresh } = await useAsyncData(
   () => `admin-courses-${page.value}-${appliedKeyword.value}-${status.value}-${categoryId.value || 0}`,
@@ -121,6 +125,7 @@ const editingId = ref<number | null>(null)
 const coverPreviewFailed = ref(false)
 const form = reactive({
   category_id: 0,
+  owner_id: 0,
   title: '',
   slug: '',
   summary: '',
@@ -140,6 +145,7 @@ function openCreate() {
   editingId.value = null
   Object.assign(form, {
     category_id: catData.value?.items?.[0]?.id || 0,
+    owner_id: 0,
     title: '',
     slug: '',
     summary: '',
@@ -156,6 +162,7 @@ function openEdit(row: any) {
   editingId.value = row.id
   Object.assign(form, {
     category_id: row.category?.id || 0,
+    owner_id: row.owner_id || 0,
     title: row.title,
     slug: row.slug,
     summary: row.summary,
@@ -180,11 +187,14 @@ async function save() {
   }
   saving.value = true
   try {
+    const payload: Record<string, any> = { ...form }
+    if (isAdmin.value) payload.owner_id = form.owner_id || 0
+    else delete payload.owner_id
     if (editingId.value) {
-      await api(`/admin/courses/${editingId.value}`, { method: 'PUT', body: { ...form } })
+      await api(`/admin/courses/${editingId.value}`, { method: 'PUT', body: payload })
       ElMessage.success('课程已更新')
     } else {
-      await api('/admin/courses', { method: 'POST', body: { ...form } })
+      await api('/admin/courses', { method: 'POST', body: payload })
       ElMessage.success('课程已创建')
     }
     dialogVisible.value = false
@@ -225,7 +235,7 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
       </div>
       <div style="display: flex; gap: 10px; flex-wrap: wrap">
         <input ref="importInputRef" type="file" accept=".zip,application/zip" style="display: none" @change="onImportPicked" />
-        <button class="btn btn-outline" :disabled="importing" @click="pickImport">
+        <button v-if="isAdmin" class="btn btn-outline" :disabled="importing" @click="pickImport">
           {{ importing ? '导入中…' : '导入 Markdown 包' }}
         </button>
         <button class="btn btn-primary" @click="openCreate">+ 新建课程</button>
@@ -252,7 +262,7 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
           />
           <button class="btn btn-outline" @click="search">搜索</button>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <div v-if="isAdmin" style="display: flex; gap: 8px; flex-wrap: wrap">
           <span class="muted small" style="align-self: center">已选 {{ selected.length }} 项</span>
           <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('publish')">批量发布</button>
           <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('draft')">批量草稿</button>
@@ -261,7 +271,7 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
       </div>
 
       <el-table v-loading="pending" :data="data?.items || []" style="width: 100%" @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="46" />
+        <el-table-column v-if="isAdmin" type="selection" width="46" />
         <el-table-column label="课程" min-width="220">
           <template #default="{ row }">
             <div style="font-weight: 600">{{ row.title }}</div>
@@ -271,12 +281,25 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
         <el-table-column label="分类" width="120">
           <template #default="{ row }">{{ row.category?.name }}</template>
         </el-table-column>
+        <el-table-column v-if="isAdmin" label="归属教师" width="120">
+          <template #default="{ row }">
+            <span v-if="row.owner?.username">{{ row.owner.username }}</span>
+            <span v-else class="muted small">未分配</span>
+          </template>
+        </el-table-column>
         <el-table-column label="难度" width="90">
           <template #default="{ row }">
             <span class="level-badge" :class="`level-${row.level}`">{{ levelText[row.level] || row.level }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="chapter_count" label="章节数" width="80" />
+        <el-table-column label="章节数" width="110">
+          <template #default="{ row }">
+            {{ row.chapter_count }}
+            <el-tag v-if="row.pending_review_count > 0" type="warning" size="small" style="margin-left: 4px">
+              待审 {{ row.pending_review_count }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag :type="row.status === 'published' ? 'success' : 'info'" size="small">
@@ -312,6 +335,17 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
         <el-form-item label="所属分类" required>
           <el-select v-model="form.category_id" placeholder="选择分类" style="width: 100%">
             <el-option v-for="cat in catData?.items || []" :key="cat.id" :label="`${cat.icon} ${cat.name}`" :value="cat.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="isAdmin" label="归属教师">
+          <el-select v-model="form.owner_id" placeholder="未分配（可稍后指定）" clearable style="width: 100%">
+            <el-option label="未分配" :value="0" />
+            <el-option
+              v-for="teacher in teacherData?.items || []"
+              :key="teacher.id"
+              :label="`${teacher.username}（${teacher.role === 'admin' ? '管理员' : teacher.role === 'assistant' ? '助教' : '教师'}）`"
+              :value="teacher.id"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="课程标题" required>
