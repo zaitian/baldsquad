@@ -41,6 +41,10 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/me/learning", middleware.RequireAuth(), h.MyLearning)
 	api.GET("/uploads/:name", h.ServeUpload)
 
+	api.POST("/analytics/pageview", h.TrackPageView)
+	api.POST("/analytics/dwell", h.TrackDwell)
+	api.POST("/analytics/quiz-start", h.TrackQuizStart)
+
 	admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin(), middleware.AuditAdmin(db))
 	{
 		admin.GET("/stats", h.AdminStats)
@@ -80,5 +84,9 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		admin.PUT("/users/:id", h.AdminUpdateUser)
 
 		admin.POST("/sync-content", h.AdminSyncContent)
+
+		admin.GET("/analytics/overview", h.AdminAnalyticsOverview)
+		admin.GET("/analytics/content", h.AdminAnalyticsContent)
+		admin.GET("/analytics/export", h.AdminAnalyticsExport)
 	}
 }

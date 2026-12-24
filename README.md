@@ -19,6 +19,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 
 **管理后台（`/admin`）**
 - 数据概览：用户 / 课程 / 章节 / 评论 / 运行次数 / 测验等统计与热门课程，同步后展示内容校验报告
+- 运营报表：页面 PV/UV、学习页停留、代码运行次数、测验完成率趋势，课程完成率、章节流失点、搜索无结果词，并支持导出 CSV
 - 分类管理、课程管理、章节管理（Markdown 编辑器 + 实时预览 + 目录）
 - 内容生产：图片粘贴 / 拖拽上传、章节 `草稿 / 审核中 / 已发布` 流转、历史版本查看与一键回滚
 - 内容导入导出：单课程导出 zip、导入 Markdown 压缩包并输出校验报告
@@ -233,6 +234,8 @@ console.log("Hello, BaldSquad!");
 | 代码运行 | `GET /run/languages`、`POST /run` |
 | 后台（需管理员） | `/admin/stats`、`/admin/categories`、`/admin/courses`、`/admin/chapters/:id`、`/admin/chapters/:id/quizzes`、`/admin/comments`、`/admin/users`、`/admin/sync-content` |
 | 内容生产（需管理员） | `POST /admin/uploads`、`GET /uploads/:name`、`GET /admin/chapters/:id/versions`、`POST /admin/chapters/:id/versions/:vid/restore`、`GET /admin/courses/:id/export`、`POST /admin/import-content`、`POST /admin/batch/courses`、`POST /admin/batch/chapters` |
+| 访问埋点（公开） | `POST /analytics/pageview`、`POST /analytics/dwell`、`POST /analytics/quiz-start`（搜索、测验提交、代码运行由对应接口自动记录） |
+| 运营报表（需管理员） | `GET /admin/analytics/overview?days=7`、`GET /admin/analytics/content?days=30`、`GET /admin/analytics/export?type=overview\|courses\|dropoff\|search&days=7` |
 
 ## 🧪 测试与 CI
 
@@ -263,3 +266,4 @@ pnpm e2e
 - 后台写操作会记录到 `admin_logs` 表，便于审计。
 - 评论 / 笔记在后端会做长度、控制字符与危险 HTML 标签校验（前端仍以纯文本渲染）；注册邮箱会校验格式。
 - 后端日志默认输出 JSON 并透传 `X-Request-ID` 请求头，便于与 Nginx 访问日志串联排查。
+- 访问统计使用匿名访客标识 Cookie（`bs_vid`）记录 PV/UV 与学习行为，不采集浏览器指纹等敏感信息；埋点失败不会影响正常的业务请求。

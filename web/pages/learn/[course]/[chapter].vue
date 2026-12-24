@@ -3,6 +3,7 @@ const route = useRoute()
 const { api } = useApi()
 const { user } = useAuth()
 const { render } = useMarkdown()
+const { getVisitorId, trackDwell } = useAnalytics()
 
 const courseSlug = computed(() => String(route.params.course))
 const chapterSlug = computed(() => String(route.params.chapter))
@@ -29,9 +30,45 @@ watch(() => route.fullPath, () => {
   sidebarOpen.value = false
 })
 
+const dwell = { chapterId: 0, startedAt: 0 }
+
+function beginDwell() {
+  if (!import.meta.client) return
+  const id = chapter.value?.id
+  if (!id) return
+  dwell.chapterId = id
+  dwell.startedAt = Date.now()
+}
+
+function flushDwell() {
+  if (!import.meta.client || !dwell.startedAt || !dwell.chapterId) return
+  const elapsed = Date.now() - dwell.startedAt
+  dwell.startedAt = 0
+  if (elapsed >= 1000) trackDwell(dwell.chapterId, elapsed)
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'hidden') flushDwell()
+  else beginDwell()
+}
+
+onMounted(() => {
+  beginDwell()
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pagehide', flushDwell)
+})
+
+onBeforeUnmount(() => {
+  flushDwell()
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pagehide', flushDwell)
+})
+
 watch(
   () => chapter.value?.id,
   () => {
+    flushDwell()
+    beginDwell()
     if (import.meta.client) window.scrollTo({ top: 0 })
   }
 )
@@ -94,7 +131,7 @@ async function runCode(block: HTMLElement, code: string, button: HTMLElement) {
   button.setAttribute('disabled', 'true')
   button.textContent = '运行中…'
   try {
-    const res = await api<any>('/run', { method: 'POST', body: { language, code } })
+    const res = await api<any>('/run', { method: 'POST', body: { language, code, visitor_id: getVisitorId() } })
     const statusText = res.status === 'success' ? '✓ 运行成功' : res.status === 'timeout' ? '⏱ 运行超时' : '✗ 运行出错'
     output.replaceChildren()
     const meta = document.createElement('span')
@@ -223,7 +260,7 @@ useHead({
           </NuxtLink>
         </div>
 
-        <QuizPanel v-if="data.quizzes.length" :key="`quiz-${chapter.id}`" :quizzes="data.quizzes" />
+        <QuizPanel v-if="data.quizzes.length" :key="`quiz-${chapter.id}`" :quizzes="data.quizzes" :chapter-id="chapter.id" />
 
         <NotePanel v-if="user" :key="`note-${chapter.id}-${user.id}`" :chapter-id="chapter.id" :initial="state.note" />
         <div v-else class="panel">

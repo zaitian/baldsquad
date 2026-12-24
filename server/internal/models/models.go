@@ -145,3 +145,17 @@ type RunRecord struct {
 	DurationMS int64
 	CreatedAt  time.Time
 }
+
+// AnalyticsEvent stores lightweight behavioral events used by the operations reports.
+// Type values: page_view | dwell | quiz_start | quiz_submit | run_code | search.
+type AnalyticsEvent struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Date      string    `gorm:"size:10;index:idx_analytics_date_type,priority:1" json:"date"`
+	Type      string    `gorm:"size:32;index:idx_analytics_date_type,priority:2" json:"type"`
+	RefID     uint      `gorm:"index" json:"ref_id"`
+	VisitorID string    `gorm:"size:64;index" json:"visitor_id"`
+	UserID    *uint     `gorm:"index" json:"user_id"`
+	Value     int64     `json:"value"`
+	Meta      string    `gorm:"size:255;index" json:"meta"`
+	CreatedAt time.Time `gorm:"index" json:"created_at"`
+}

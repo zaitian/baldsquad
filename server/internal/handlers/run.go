@@ -30,8 +30,9 @@ func (h *Handler) RunLanguages(c *gin.Context) {
 
 func (h *Handler) RunCode(c *gin.Context) {
 	var req struct {
-		Language string `json:"language"`
-		Code     string `json:"code"`
+		Language  string `json:"language"`
+		Code      string `json:"code"`
+		VisitorID string `json:"visitor_id"`
 	}
 	if !bindJSON(c, &req) {
 		return
@@ -71,5 +72,6 @@ func (h *Handler) RunCode(c *gin.Context) {
 		record.UserID = &uid
 	}
 	_ = h.DB.Create(&record).Error
+	h.recordEvent(c, eventRunCode, 0, res.DurationMS, language, req.VisitorID)
 	c.JSON(http.StatusOK, res)
 }

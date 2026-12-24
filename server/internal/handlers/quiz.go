@@ -15,7 +15,8 @@ type quizAnswer struct {
 
 func (h *Handler) SubmitQuiz(c *gin.Context) {
 	var req struct {
-		Answers []quizAnswer `json:"answers"`
+		Answers   []quizAnswer `json:"answers"`
+		VisitorID string       `json:"visitor_id"`
 	}
 	if !bindJSON(c, &req) {
 		return
@@ -38,12 +39,16 @@ func (h *Handler) SubmitQuiz(c *gin.Context) {
 	results := make([]gin.H, 0, len(req.Answers))
 	correct := 0
 	valid := 0
+	var chapterID uint
 	user := currentUser(c)
 	attempts := make([]models.QuizAttempt, 0, len(req.Answers))
 	for _, ans := range req.Answers {
 		quiz, exists := quizMap[ans.QuizID]
 		if !exists {
 			continue
+		}
+		if chapterID == 0 {
+			chapterID = quiz.ChapterID
 		}
 		valid++
 		isCorrect := ans.Answer == quiz.Answer
@@ -77,6 +82,7 @@ func (h *Handler) SubmitQuiz(c *gin.Context) {
 	if valid > 0 {
 		score = correct * 100 / valid
 	}
+	h.recordEvent(c, eventQuizSubmit, chapterID, int64(score), "", req.VisitorID)
 	c.JSON(http.StatusOK, gin.H{
 		"total":   valid,
 		"correct": correct,

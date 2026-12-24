@@ -12,8 +12,10 @@ interface QuizResult {
   explanation: string
 }
 
-const props = defineProps<{ quizzes: Quiz[] }>()
+const props = defineProps<{ quizzes: Quiz[]; chapterId?: number }>()
 const { api } = useApi()
+const { getVisitorId, trackQuizStart } = useAnalytics()
+const started = ref(false)
 
 const answers = reactive<Record<number, number>>({})
 const results = reactive<Record<number, QuizResult>>({})
@@ -28,6 +30,10 @@ const allAnswered = computed(() => props.quizzes.every((q) => answers[q.id] !== 
 
 function choose(quiz: Quiz, index: number) {
   if (submitted.value) return
+  if (!started.value) {
+    started.value = true
+    if (props.chapterId) trackQuizStart(props.chapterId)
+  }
   answers[quiz.id] = index
 }
 
@@ -42,7 +48,8 @@ async function submit() {
     const res = await api<any>('/quizzes/submit', {
       method: 'POST',
       body: {
-        answers: props.quizzes.map((q) => ({ quiz_id: q.id, answer: answers[q.id] }))
+        answers: props.quizzes.map((q) => ({ quiz_id: q.id, answer: answers[q.id] })),
+        visitor_id: getVisitorId()
       }
     })
     for (const r of res.results as QuizResult[]) {

@@ -306,11 +306,13 @@ func (h *Handler) Search(c *gin.Context) {
 		})
 	}
 
+	total := len(courseRows) + len(chapterRows)
+	h.recordEvent(c, eventSearch, 0, int64(total), truncateRunes(q, 60), c.Query("visitor_id"))
 	c.JSON(http.StatusOK, gin.H{
 		"q":        q,
 		"courses":  courseRows,
 		"chapters": chapterRows,
-		"total":    len(courseRows) + len(chapterRows),
+		"total":    total,
 	})
 }
 

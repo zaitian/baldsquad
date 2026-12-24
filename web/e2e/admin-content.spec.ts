@@ -59,6 +59,33 @@ test.describe('后台内容生产工具', () => {
     await expect(page.locator('.version-row').first()).toContainText('回滚到 v1')
   })
 
+  test('运营报表展示与 CSV 导出', async ({ page }) => {
+    // 先访问前台页面与无结果搜索，产生 PV 与搜索埋点
+    const pvResponse = page.waitForResponse((res) => res.url().includes('/api/analytics/pageview') && res.request().method() === 'POST')
+    await page.goto('/')
+    await waitForHydration(page)
+    await pvResponse
+
+    await page.goto('/search?q=e2e-nonexistent-keyword')
+    await waitForHydration(page)
+    await expect(page.locator('.state-block')).toBeVisible()
+
+    await loginAdmin(page)
+    await page.goto('/admin/analytics')
+    await waitForHydration(page)
+
+    await expect(page.getByRole('heading', { name: '运营报表' })).toBeVisible()
+    const pvCard = page.locator('.stat-card', { hasText: '页面浏览 PV' })
+    await expect(pvCard.locator('.value')).not.toHaveText('0')
+    await expect(page.locator('.admin-card', { hasText: '搜索无结果词' })).toContainText('e2e-nonexistent-keyword')
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: '导出流量 CSV' }).click()
+    ])
+    expect(download.suggestedFilename()).toMatch(/^baldsquad-overview-\d{4}-\d{2}-\d{2}\.csv$/)
+  })
+
   test('课程导出 zip 与重新导入', async ({ page }) => {
     await loginAdmin(page)
 

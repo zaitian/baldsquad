@@ -5,6 +5,7 @@ const { user, logout } = useAuth()
 
 const menus = [
   { to: '/admin', label: '数据概览', icon: '📊', exact: true },
+  { to: '/admin/analytics', label: '运营报表', icon: '📈' },
   { to: '/admin/categories', label: '分类管理', icon: '🗂️' },
   { to: '/admin/courses', label: '课程管理', icon: '📚' },
   { to: '/admin/comments', label: '评论管理', icon: '💬' },
