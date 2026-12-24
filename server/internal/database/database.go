@@ -34,7 +34,7 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 	}
 	if err := db.AutoMigrate(
 		&models.User{}, &models.Category{}, &models.Course{}, &models.Chapter{},
-		&models.Quiz{}, &models.Progress{}, &models.Favorite{}, &models.Note{},
+		&models.Quiz{}, &models.ChapterVersion{}, &models.Progress{}, &models.Favorite{}, &models.Note{},
 		&models.Comment{}, &models.QuizAttempt{}, &models.RunRecord{}, &models.AdminLog{},
 	); err != nil {
 		return nil, fmt.Errorf("migrate database: %w", err)

@@ -9,14 +9,29 @@ definePageMeta({
 const { api } = useApi()
 const keyword = ref('')
 const appliedKeyword = ref('')
+const status = ref('')
+const categoryId = ref<number | undefined>(undefined)
 const page = ref(1)
 const pageSize = 20
+const selected = ref<any[]>([])
+const batching = ref(false)
+const importing = ref(false)
+const importInputRef = ref<HTMLInputElement | null>(null)
 
 const { data: catData } = await useAsyncData('admin-categories-options', () => api<any>('/admin/categories'))
 
 const { data, pending, refresh } = await useAsyncData(
-  () => `admin-courses-${page.value}-${appliedKeyword.value}`,
-  () => api<any>('/admin/courses', { query: { page: page.value, page_size: pageSize, keyword: appliedKeyword.value || undefined } })
+  () => `admin-courses-${page.value}-${appliedKeyword.value}-${status.value}-${categoryId.value || 0}`,
+  () =>
+    api<any>('/admin/courses', {
+      query: {
+        page: page.value,
+        page_size: pageSize,
+        keyword: appliedKeyword.value || undefined,
+        status: status.value || undefined,
+        category_id: categoryId.value || undefined
+      }
+    })
 )
 
 function search() {
@@ -25,6 +40,79 @@ function search() {
   page.value = 1
   appliedKeyword.value = next
   if (!keyChanged) refresh()
+}
+
+function onSelectionChange(rows: any[]) {
+  selected.value = rows
+}
+
+const courseActionLabels: Record<string, string> = { publish: '发布', draft: '设为草稿', delete: '删除' }
+
+async function batch(action: string) {
+  if (!selected.value.length) {
+    ElMessage.warning('请先选择要操作的课程')
+    return
+  }
+  if (action === 'delete') {
+    try {
+      await ElMessageBox.confirm(`确定删除选中的 ${selected.value.length} 门课程吗？其章节、题目、评论与学习记录也会被删除。`, '批量删除确认', { type: 'warning' })
+    } catch {
+      return
+    }
+  }
+  batching.value = true
+  try {
+    const res = await api<any>('/admin/batch/courses', {
+      method: 'POST',
+      body: { ids: selected.value.map((row) => row.id), action }
+    })
+    ElMessage.success(`已${courseActionLabels[action]} ${res.affected} 门课程`)
+    await refresh()
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '批量操作失败'))
+  } finally {
+    batching.value = false
+  }
+}
+
+function pickImport() {
+  importInputRef.value?.click()
+}
+
+async function onImportPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  importing.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+    const res = await api<any>('/admin/import-content', { method: 'POST', body: formData })
+    const issueCount = res.issues?.length || 0
+    ElMessage.success(
+      `导入完成：分类 ${res.categories}、课程 ${res.courses}、章节 ${res.chapters}、题目 ${res.quizzes}${issueCount ? `，校验提示 ${issueCount} 条` : ''}`
+    )
+    await refresh()
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '导入失败'))
+  } finally {
+    importing.value = false
+    input.value = ''
+  }
+}
+
+async function exportCourse(row: any) {
+  try {
+    const blob = await api<any>(`/admin/courses/${row.id}/export`, { responseType: 'blob' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${row.slug}.zip`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '导出失败'))
+  }
 }
 
 const dialogVisible = ref(false)
@@ -135,22 +223,45 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
         <h2 style="margin: 0; font-size: 19px">课程管理</h2>
         <p class="muted small" style="margin: 2px 0 0">共 {{ data?.total || 0 }} 门课程</p>
       </div>
-      <div style="display: flex; gap: 10px">
-        <el-input
-          v-model="keyword"
-          placeholder="搜索课程标题 / Slug"
-          clearable
-          style="width: 220px"
-          @keyup.enter="search"
-          @clear="search"
-        />
-        <button class="btn btn-outline" @click="search">搜索</button>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <input ref="importInputRef" type="file" accept=".zip,application/zip" style="display: none" @change="onImportPicked" />
+        <button class="btn btn-outline" :disabled="importing" @click="pickImport">
+          {{ importing ? '导入中…' : '导入 Markdown 包' }}
+        </button>
         <button class="btn btn-primary" @click="openCreate">+ 新建课程</button>
       </div>
     </div>
 
     <div class="admin-card">
-      <el-table v-loading="pending" :data="data?.items || []" style="width: 100%">
+      <div class="admin-toolbar">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap">
+          <el-select v-model="categoryId" placeholder="全部分类" clearable style="width: 150px" @change="page = 1">
+            <el-option v-for="cat in catData?.items || []" :key="cat.id" :label="`${cat.icon} ${cat.name}`" :value="cat.id" />
+          </el-select>
+          <el-select v-model="status" placeholder="全部状态" clearable style="width: 130px" @change="page = 1">
+            <el-option label="已发布" value="published" />
+            <el-option label="草稿" value="draft" />
+          </el-select>
+          <el-input
+            v-model="keyword"
+            placeholder="搜索课程标题 / Slug"
+            clearable
+            style="width: 220px"
+            @keyup.enter="search"
+            @clear="search"
+          />
+          <button class="btn btn-outline" @click="search">搜索</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <span class="muted small" style="align-self: center">已选 {{ selected.length }} 项</span>
+          <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('publish')">批量发布</button>
+          <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('draft')">批量草稿</button>
+          <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('delete')">批量删除</button>
+        </div>
+      </div>
+
+      <el-table v-loading="pending" :data="data?.items || []" style="width: 100%" @selection-change="onSelectionChange">
+        <el-table-column type="selection" width="46" />
         <el-table-column label="课程" min-width="220">
           <template #default="{ row }">
             <div style="font-weight: 600">{{ row.title }}</div>
@@ -174,12 +285,13 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
           </template>
         </el-table-column>
         <el-table-column prop="sort" label="排序" width="70" />
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <NuxtLink :to="`/admin/courses/${row.id}`">
               <el-button link type="primary">章节管理</el-button>
             </NuxtLink>
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="primary" @click="exportCourse(row)">导出</el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>

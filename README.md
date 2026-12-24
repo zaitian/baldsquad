@@ -18,8 +18,11 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 - 个人中心：学习进度、收藏、笔记、测验统计
 
 **管理后台（`/admin`）**
-- 数据概览：用户 / 课程 / 章节 / 评论 / 运行次数 / 测验等统计与热门课程
+- 数据概览：用户 / 课程 / 章节 / 评论 / 运行次数 / 测验等统计与热门课程，同步后展示内容校验报告
 - 分类管理、课程管理、章节管理（Markdown 编辑器 + 实时预览 + 目录）
+- 内容生产：图片粘贴 / 拖拽上传、章节 `草稿 / 审核中 / 已发布` 流转、历史版本查看与一键回滚
+- 内容导入导出：单课程导出 zip、导入 Markdown 压缩包并输出校验报告
+- 列表筛选（分类、状态、关键字）与批量发布 / 草稿 / 删除
 - 随堂练习题目管理（题干、选项、正确答案、解析）
 - 评论管理（隐藏 / 显示 / 删除）
 - 用户管理（角色调整、禁用 / 启用）
@@ -105,6 +108,8 @@ go run .
 | `DB_PATH` | `data/baldsquad.db` | SQLite 数据库路径 |
 | `JWT_SECRET` | `baldsquad-dev-secret-change-me` | JWT 签名密钥（生产环境必须设置为 ≥16 位且非默认值） |
 | `CONTENT_DIR` | `content` | Markdown 内容目录 |
+| `UPLOAD_DIR` | `uploads` | 后台图片上传目录（通过 `/api/uploads/:name` 访问） |
+| `UPLOAD_MAX_MB` | `5` | 单张上传图片大小上限（MB），支持 JPG / PNG / GIF / WebP |
 | `ADMIN_USER` / `ADMIN_PASS` | `admin` / `admin123456` | 初始管理员账号（仅首次创建时生效；生产环境密码须 ≥8 位且非默认值） |
 | `RUN_TIMEOUT` | `10` | 代码运行超时时间（秒） |
 | `RUN_CONCURRENCY` | `4` | 同时运行的代码任务上限，超出返回 429 |
@@ -225,6 +230,7 @@ console.log("Hello, BaldSquad!");
 | 评论 | `GET/POST /chapters/:id/comments`、`DELETE /comments/:id` |
 | 代码运行 | `GET /run/languages`、`POST /run` |
 | 后台（需管理员） | `/admin/stats`、`/admin/categories`、`/admin/courses`、`/admin/chapters/:id`、`/admin/chapters/:id/quizzes`、`/admin/comments`、`/admin/users`、`/admin/sync-content` |
+| 内容生产（需管理员） | `POST /admin/uploads`、`GET /uploads/:name`、`GET /admin/chapters/:id/versions`、`POST /admin/chapters/:id/versions/:vid/restore`、`GET /admin/courses/:id/export`、`POST /admin/import-content`、`POST /admin/batch/courses`、`POST /admin/batch/chapters` |
 
 ## 🧪 测试与 CI
 

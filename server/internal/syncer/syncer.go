@@ -16,12 +16,100 @@ import (
 	"baldsquad/server/internal/models"
 )
 
+type Issue struct {
+	Severity string `json:"severity"` // error | warning
+	Path     string `json:"path"`
+	Message  string `json:"message"`
+}
+
 type SyncResult struct {
 	Categories int      `json:"categories"`
 	Courses    int      `json:"courses"`
 	Chapters   int      `json:"chapters"`
 	Quizzes    int      `json:"quizzes"`
 	Errors     []string `json:"errors,omitempty"`
+	Issues     []Issue  `json:"issues,omitempty"`
+}
+
+func (r *SyncResult) addIssue(severity, path, message string) {
+	r.Issues = append(r.Issues, Issue{Severity: severity, Path: path, Message: message})
+	if severity == "error" {
+		r.Errors = append(r.Errors, fmt.Sprintf("%s: %s", path, message))
+	}
+}
+
+var knownCodeLangs = map[string]bool{
+	"js": true, "javascript": true, "ts": true, "typescript": true, "jsx": true, "tsx": true,
+	"html": true, "css": true, "scss": true, "less": true, "vue": true, "svelte": true,
+	"json": true, "jsonc": true, "yaml": true, "yml": true, "toml": true, "ini": true,
+	"md": true, "markdown": true, "sql": true, "go": true, "golang": true,
+	"python": true, "py": true, "java": true, "kotlin": true, "scala": true,
+	"c": true, "cpp": true, "c++": true, "csharp": true, "cs": true, "php": true,
+	"ruby": true, "rb": true, "swift": true, "rust": true, "rs": true, "dart": true,
+	"bash": true, "sh": true, "shell": true, "zsh": true, "powershell": true, "ps1": true,
+	"dockerfile": true, "docker": true, "makefile": true, "nginx": true, "xml": true,
+	"http": true, "graphql": true, "diff": true, "text": true, "plaintext": true, "txt": true,
+}
+
+var runnableCodeLangs = map[string]bool{
+	"js": true, "javascript": true, "py": true, "python": true, "go": true, "golang": true,
+}
+
+// validateCodeBlocks reports fenced code blocks with unknown languages or unsupported run markers.
+func validateCodeBlocks(content string) []string {
+	var problems []string
+	lines := strings.Split(content, "\n")
+	fenceLen := 0
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		ticks := 0
+		for ticks < len(trimmed) && trimmed[ticks] == '`' {
+			ticks++
+		}
+		if ticks < 3 {
+			continue
+		}
+		rest := strings.TrimSpace(trimmed[ticks:])
+		if fenceLen > 0 {
+			if ticks >= fenceLen && rest == "" {
+				fenceLen = 0
+			}
+			continue
+		}
+		fenceLen = ticks
+		if rest == "" {
+			continue
+		}
+		parts := strings.Fields(rest)
+		lang := strings.ToLower(parts[0])
+		if !knownCodeLangs[lang] {
+			problems = append(problems, fmt.Sprintf("第 %d 行代码块语言 %q 无法识别", i+1, parts[0]))
+		}
+		for _, flag := range parts[1:] {
+			if strings.EqualFold(flag, "run") && !runnableCodeLangs[lang] {
+				problems = append(problems, fmt.Sprintf("第 %d 行代码块标记了 run，但暂不支持在线运行 %q", i+1, parts[0]))
+			}
+		}
+	}
+	return problems
+}
+
+func validateQuizMeta(q QuizMeta) string {
+	if strings.TrimSpace(q.Question) == "" {
+		return "题干不能为空"
+	}
+	if len(q.Options) < 2 {
+		return "至少需要 2 个选项"
+	}
+	for _, opt := range q.Options {
+		if strings.TrimSpace(opt) == "" {
+			return "选项内容不能为空"
+		}
+	}
+	if q.Answer < 0 || q.Answer >= len(q.Options) {
+		return fmt.Sprintf("正确选项索引 %d 超出范围（共 %d 个选项）", q.Answer, len(q.Options))
+	}
+	return ""
 }
 
 type CategoryMeta struct {
@@ -164,53 +252,75 @@ func Sync(db *gorm.DB, contentDir string) (*SyncResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("读取内容目录失败: %w", err)
 	}
+	seenCourses := map[string]string{}
 	for _, catEntry := range entries {
 		if !catEntry.IsDir() || strings.HasPrefix(catEntry.Name(), ".") {
 			continue
 		}
 		catDir := filepath.Join(contentDir, catEntry.Name())
 		var catMeta CategoryMeta
-		if _, statErr := os.Stat(filepath.Join(catDir, "category.yaml")); statErr == nil {
-			catMeta, err = readMeta[CategoryMeta](filepath.Join(catDir, "category.yaml"))
+		categoryFile := filepath.Join(catDir, "category.yaml")
+		if _, statErr := os.Stat(categoryFile); statErr == nil {
+			catMeta, err = readMeta[CategoryMeta](categoryFile)
 			if err != nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("%s/category.yaml: %v", catEntry.Name(), err))
+				res.addIssue("error", catEntry.Name()+"/category.yaml", "解析失败: "+err.Error())
 				continue
 			}
+		} else {
+			res.addIssue("warning", catEntry.Name()+"/category.yaml", "缺少 category.yaml，将使用目录名作为分类名称")
+		}
+		if strings.TrimSpace(catMeta.Name) == "" {
+			res.addIssue("error", catEntry.Name()+"/category.yaml", "frontmatter 缺少必填字段 name")
+			continue
 		}
 		cat, err := upsertCategory(db, catEntry.Name(), catMeta)
 		if err != nil {
-			res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", catEntry.Name(), err))
+			res.addIssue("error", catEntry.Name(), err.Error())
 			continue
 		}
 		res.Categories++
 
 		courseEntries, err := os.ReadDir(catDir)
 		if err != nil {
-			res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", catEntry.Name(), err))
+			res.addIssue("error", catEntry.Name(), err.Error())
 			continue
 		}
 		for _, courseEntry := range courseEntries {
 			if !courseEntry.IsDir() || strings.HasPrefix(courseEntry.Name(), ".") {
 				continue
 			}
+			courseRel := catEntry.Name() + "/" + courseEntry.Name()
 			courseDir := filepath.Join(catDir, courseEntry.Name())
+			if prev, exists := seenCourses[courseEntry.Name()]; exists {
+				res.addIssue("error", courseRel, fmt.Sprintf("课程 slug 重复（已被 %s 使用）", prev))
+				continue
+			}
 			var courseMeta CourseMeta
-			if _, statErr := os.Stat(filepath.Join(courseDir, "course.yaml")); statErr == nil {
-				courseMeta, err = readMeta[CourseMeta](filepath.Join(courseDir, "course.yaml"))
+			courseFile := filepath.Join(courseDir, "course.yaml")
+			if _, statErr := os.Stat(courseFile); statErr == nil {
+				courseMeta, err = readMeta[CourseMeta](courseFile)
 				if err != nil {
-					res.Errors = append(res.Errors, fmt.Sprintf("%s/%s/course.yaml: %v", catEntry.Name(), courseEntry.Name(), err))
+					res.addIssue("error", courseRel+"/course.yaml", "解析失败: "+err.Error())
 					continue
 				}
+			} else {
+				res.addIssue("error", courseRel+"/course.yaml", "缺少 course.yaml")
+				continue
 			}
+			if strings.TrimSpace(courseMeta.Title) == "" {
+				res.addIssue("error", courseRel+"/course.yaml", "frontmatter 缺少必填字段 title")
+				continue
+			}
+			seenCourses[courseEntry.Name()] = courseRel
 			course, cErr := upsertCourse(db, cat.ID, courseEntry.Name(), courseMeta)
 			if cErr != nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("%s/%s: %v", catEntry.Name(), courseEntry.Name(), cErr))
+				res.addIssue("error", courseRel, cErr.Error())
 				continue
 			}
 			res.Courses++
-			c, q, sErr := syncChapters(db, course.ID, courseDir, catEntry.Name()+"/"+courseEntry.Name())
+			c, q, sErr := syncChapters(db, course.ID, courseDir, courseRel, res)
 			if sErr != nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("%s/%s: %v", catEntry.Name(), courseEntry.Name(), sErr))
+				res.addIssue("error", courseRel, sErr.Error())
 			}
 			res.Chapters += c
 			res.Quizzes += q
@@ -257,7 +367,7 @@ func upsertCourse(db *gorm.DB, categoryID uint, slug string, meta CourseMeta) (*
 	return &course, nil
 }
 
-func syncChapters(db *gorm.DB, courseID uint, courseDir, relPrefix string) (int, int, error) {
+func syncChapters(db *gorm.DB, courseID uint, courseDir, relPrefix string, res *SyncResult) (int, int, error) {
 	entries, err := os.ReadDir(courseDir)
 	if err != nil {
 		return 0, 0, err
@@ -278,16 +388,33 @@ func syncChapters(db *gorm.DB, courseID uint, courseDir, relPrefix string) (int,
 	chapterCount, quizCount := 0, 0
 	seen := map[string]bool{}
 	for idx, f := range files {
+		relPath := relPrefix + "/" + f.name
 		raw, readErr := os.ReadFile(f.path)
 		if readErr != nil {
+			res.addIssue("error", relPath, "读取文件失败: "+readErr.Error())
 			continue
 		}
 		fm, body := SplitFrontmatter(string(raw))
-		meta, _ := parseYAML[ChapterMeta](fm)
+		meta, parseErr := parseYAML[ChapterMeta](fm)
+		if parseErr != nil {
+			res.addIssue("error", relPath, "frontmatter 解析失败: "+parseErr.Error())
+			continue
+		}
+		if strings.TrimSpace(meta.Title) == "" {
+			res.addIssue("error", relPath, "frontmatter 缺少必填字段 title")
+			continue
+		}
 		slug := chapterSlug(f.name)
+		if seen[slug] {
+			res.addIssue("error", relPath, fmt.Sprintf("章节 slug %q 在本课程内重复", slug))
+			continue
+		}
 		seen[slug] = true
 		sortNo := chapterOrder(f.name, meta, idx+1)
-		relPath := relPrefix + "/" + f.name
+
+		for _, problem := range validateCodeBlocks(body) {
+			res.addIssue("warning", relPath, problem)
+		}
 
 		var chapter models.Chapter
 		err := db.Where("course_id = ? AND slug = ?", courseID, slug).First(&chapter).Error
@@ -297,7 +424,7 @@ func syncChapters(db *gorm.DB, courseID uint, courseDir, relPrefix string) (int,
 		if err == gorm.ErrRecordNotFound {
 			chapter = models.Chapter{
 				CourseID:   courseID,
-				Title:      firstNonEmpty(meta.Title, slug),
+				Title:      meta.Title,
 				Slug:       slug,
 				Summary:    meta.Summary,
 				Content:    body,
@@ -310,7 +437,7 @@ func syncChapters(db *gorm.DB, courseID uint, courseDir, relPrefix string) (int,
 			}
 		} else {
 			if err := db.Model(&chapter).Updates(map[string]any{
-				"title":       firstNonEmpty(meta.Title, chapter.Title),
+				"title":       meta.Title,
 				"summary":     firstNonEmpty(meta.Summary, chapter.Summary),
 				"content":     body,
 				"sort":        sortNo,
@@ -325,13 +452,17 @@ func syncChapters(db *gorm.DB, courseID uint, courseDir, relPrefix string) (int,
 			return chapterCount, quizCount, err
 		}
 		for qIdx, q := range meta.Quiz {
+			if msg := validateQuizMeta(q); msg != "" {
+				res.addIssue("error", relPath, fmt.Sprintf("第 %d 道题目不合法: %s", qIdx+1, msg))
+				continue
+			}
 			options, _ := json.Marshal(q.Options)
 			quiz := models.Quiz{
 				ChapterID:   chapter.ID,
-				Question:    q.Question,
+				Question:    strings.TrimSpace(q.Question),
 				OptionsJSON: string(options),
 				Answer:      q.Answer,
-				Explanation: q.Explanation,
+				Explanation: strings.TrimSpace(q.Explanation),
 				Sort:        qIdx + 1,
 			}
 			if err := db.Create(&quiz).Error; err == nil {

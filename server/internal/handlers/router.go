@@ -39,6 +39,7 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/run/languages", h.RunLanguages)
 	api.POST("/run", h.RunCode)
 	api.GET("/me/learning", middleware.RequireAuth(), h.MyLearning)
+	api.GET("/uploads/:name", h.ServeUpload)
 
 	admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin(), middleware.AuditAdmin(db))
 	{
@@ -55,11 +56,21 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		admin.DELETE("/courses/:id", h.AdminDeleteCourse)
 		admin.GET("/courses/:id/chapters", h.AdminListChapters)
 		admin.POST("/courses/:id/chapters", h.AdminCreateChapter)
+		admin.GET("/courses/:id/export", h.AdminExportCourse)
 
 		admin.GET("/chapters/:id", h.AdminGetChapter)
 		admin.PUT("/chapters/:id", h.AdminUpdateChapter)
 		admin.DELETE("/chapters/:id", h.AdminDeleteChapter)
 		admin.PUT("/chapters/:id/quizzes", h.AdminSetQuizzes)
+		admin.GET("/chapters/:id/versions", h.AdminListChapterVersions)
+		admin.GET("/chapters/:id/versions/:vid", h.AdminGetChapterVersion)
+		admin.POST("/chapters/:id/versions/:vid/restore", h.AdminRestoreChapterVersion)
+
+		admin.POST("/batch/courses", h.AdminBatchCourses)
+		admin.POST("/batch/chapters", h.AdminBatchChapters)
+
+		admin.POST("/uploads", h.AdminUploadImage)
+		admin.POST("/import-content", h.AdminImportContent)
 
 		admin.GET("/comments", h.AdminListComments)
 		admin.PUT("/comments/:id/status", h.AdminUpdateCommentStatus)

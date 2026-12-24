@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 definePageMeta({
   layout: 'admin',
@@ -22,6 +22,14 @@ const saving = ref(false)
 const savingQuizzes = ref(false)
 const viewMode = ref<'split' | 'edit' | 'preview'>('split')
 const letters = 'ABCDEFGH'
+const editorRef = ref<HTMLTextAreaElement | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const uploadingImage = ref(false)
+const versions = ref<any[]>([])
+const versionsLoading = ref(false)
+const versionDetailVisible = ref(false)
+const versionDetail = ref<any | null>(null)
+const restoring = ref(false)
 
 function loadFromData() {
   const chapter = data.value?.chapter
@@ -44,8 +52,22 @@ function loadFromData() {
 }
 
 loadFromData()
+watch(data, () => loadFromData())
 
 const previewHtml = computed(() => render(form.content || '').html)
+const versionPreviewHtml = computed(() => render(versionDetail.value?.content || '').html)
+
+async function loadVersions() {
+  versionsLoading.value = true
+  try {
+    const res = await api<any>(`/admin/chapters/${chapterId.value}/versions`)
+    versions.value = res.items || []
+  } catch {
+    // 版本列表加载失败不阻塞主编辑区
+  } finally {
+    versionsLoading.value = false
+  }
+}
 
 async function saveChapter() {
   if (!form.title.trim() || !form.slug.trim()) {
@@ -57,12 +79,122 @@ async function saveChapter() {
     await api(`/admin/chapters/${chapterId.value}`, { method: 'PUT', body: { ...form } })
     ElMessage.success('章节已保存')
     await refresh()
+    await loadVersions()
   } catch (err) {
     ElMessage.error(getErrorMessage(err, '保存失败'))
   } finally {
     saving.value = false
   }
 }
+
+function insertAtCursor(text: string) {
+  const el = editorRef.value
+  if (!el) {
+    form.content = (form.content || '') + text
+    return
+  }
+  const start = el.selectionStart ?? form.content.length
+  const end = el.selectionEnd ?? start
+  form.content = form.content.slice(0, start) + text + form.content.slice(end)
+  nextTick(() => {
+    el.focus()
+    const pos = start + text.length
+    el.setSelectionRange(pos, pos)
+  })
+}
+
+async function handleImageFile(file?: File | null) {
+  if (!file) return
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
+    ElMessage.warning('仅支持 JPG / PNG / GIF / WebP 图片')
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.warning('图片大小不能超过 5 MB')
+    return
+  }
+  uploadingImage.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+    const res = await api<any>('/admin/uploads', { method: 'POST', body: formData })
+    const alt = file.name.replace(/\.[^.]+$/, '') || 'image'
+    insertAtCursor(`\n![${alt}](${res.url})\n`)
+    ElMessage.success('图片已上传并插入 Markdown')
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '图片上传失败'))
+  } finally {
+    uploadingImage.value = false
+  }
+}
+
+function onPasteImage(event: ClipboardEvent) {
+  const items = event.clipboardData?.items
+  if (!items) return
+  for (const item of Array.from(items)) {
+    if (item.kind === 'file' && item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      if (file) {
+        event.preventDefault()
+        handleImageFile(file)
+        break
+      }
+    }
+  }
+}
+
+function onDropImage(event: DragEvent) {
+  const file = event.dataTransfer?.files?.[0]
+  if (file) handleImageFile(file)
+}
+
+function onImagePicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) handleImageFile(file)
+  input.value = ''
+}
+
+function pickImage() {
+  fileInputRef.value?.click()
+}
+
+async function viewVersion(version: any) {
+  try {
+    const res = await api<any>(`/admin/chapters/${chapterId.value}/versions/${version.id}`)
+    versionDetail.value = res.version
+    versionDetailVisible.value = true
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '读取版本详情失败'))
+  }
+}
+
+async function restoreVersion(version: any) {
+  if (!version) return
+  try {
+    await ElMessageBox.confirm(
+      `确定回滚到 v${version.version} 吗？当前内容会先自动保存为一个新版本，回滚后可随时再切回。`,
+      '回滚版本',
+      { type: 'warning', confirmButtonText: '确定回滚', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  restoring.value = true
+  try {
+    await api(`/admin/chapters/${chapterId.value}/versions/${version.id}/restore`, { method: 'POST', body: {} })
+    versionDetailVisible.value = false
+    ElMessage.success(`已回滚到 v${version.version}`)
+    await refresh()
+    await loadVersions()
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '回滚失败'))
+  } finally {
+    restoring.value = false
+  }
+}
+
+loadVersions()
 
 function addQuiz() {
   quizzes.value.push({ question: '', options: ['', ''], answer: 0, explanation: '' })
@@ -102,6 +234,7 @@ async function saveQuizzes() {
     })
     ElMessage.success('题目已保存')
     await refresh()
+    await loadVersions()
   } catch (err) {
     ElMessage.error(getErrorMessage(err, '保存题目失败'))
   } finally {
@@ -158,6 +291,7 @@ useHead({ title: () => `${form.title || '章节编辑'} - BaldSquad 后台` })
             <el-form-item label="状态">
               <el-select v-model="form.status" style="width: 100%">
                 <el-option label="已发布" value="published" />
+                <el-option label="审核中" value="review" />
                 <el-option label="草稿" value="draft" />
               </el-select>
             </el-form-item>
@@ -167,9 +301,11 @@ useHead({ title: () => `${form.title || '章节编辑'} - BaldSquad 后台` })
           </el-form-item>
         </el-form>
 
-        <div style="display: flex; align-items: center; justify-content: space-between; margin: 10px 0 10px">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin: 10px 0 10px; gap: 10px; flex-wrap: wrap">
           <strong style="font-size: 14px">Markdown 内容</strong>
-          <div style="display: flex; gap: 6px">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <el-button size="small" :loading="uploadingImage" @click="pickImage">🖼 插入图片</el-button>
+            <input ref="fileInputRef" type="file" accept="image/png,image/jpeg,image/gif,image/webp" style="display: none" @change="onImagePicked" />
             <button class="btn btn-sm" :class="viewMode === 'edit' ? 'btn-primary' : 'btn-outline'" @click="viewMode = 'edit'">编辑</button>
             <button class="btn btn-sm" :class="viewMode === 'split' ? 'btn-primary' : 'btn-outline'" @click="viewMode = 'split'">分栏</button>
             <button class="btn btn-sm" :class="viewMode === 'preview' ? 'btn-primary' : 'btn-outline'" @click="viewMode = 'preview'">预览</button>
@@ -179,14 +315,18 @@ useHead({ title: () => `${form.title || '章节编辑'} - BaldSquad 后台` })
         <div :style="{ display: 'grid', gridTemplateColumns: viewMode === 'split' ? '1fr 1fr' : '1fr', gap: '16px' }">
           <textarea
             v-if="viewMode !== 'preview'"
+            ref="editorRef"
             v-model="form.content"
             class="admin-editor"
-            placeholder="在这里编写 Markdown 内容…&#10;&#10;提示：代码块信息后可加 run，例如 ```js run，即可在教程页在线运行。"
+            placeholder="在这里编写 Markdown 内容…&#10;&#10;提示：可直接粘贴或拖拽图片上传，也可以点击「插入图片」。"
+            @paste="onPasteImage"
+            @dragover.prevent
+            @drop.prevent="onDropImage"
           ></textarea>
           <div v-if="viewMode !== 'edit'" class="markdown-preview markdown-body" v-html="previewHtml"></div>
         </div>
         <p class="muted small" style="margin: 10px 0 0">
-          提示：代码块使用 <code>```js run</code> / <code>```python run</code> / <code>```go run</code> 可以开启在线运行；章节标题使用 <code>##</code> 会自动生成目录。
+          提示：代码块使用 <code>```js run</code> / <code>```python run</code> / <code>```go run</code> 可以开启在线运行；章节标题使用 <code>##</code> 会自动生成目录；图片支持 JPG / PNG / GIF / WebP（≤ 5 MB），可粘贴或拖拽到编辑区。
         </p>
       </div>
 
@@ -229,6 +369,59 @@ useHead({ title: () => `${form.title || '章节编辑'} - BaldSquad 后台` })
 
         <div v-if="!quizzes.length" class="empty-state" style="padding: 24px">还没有题目，点击「添加题目」创建第一道随堂练习</div>
       </div>
+
+      <div class="admin-card" style="margin-top: 20px">
+        <div class="admin-toolbar">
+          <div>
+            <h3 style="margin: 0; font-size: 16px">历史版本</h3>
+            <p class="muted small" style="margin: 2px 0 0">每次保存章节或题目都会自动生成快照，最多保留最近 50 个版本</p>
+          </div>
+          <button class="btn btn-outline btn-sm" :disabled="versionsLoading" @click="loadVersions">
+            {{ versionsLoading ? '加载中…' : '刷新版本' }}
+          </button>
+        </div>
+
+        <div v-if="versions.length">
+          <div
+            v-for="version in versions"
+            :key="version.id"
+            class="version-row"
+          >
+            <div class="version-main">
+              <div class="version-title">
+                <span class="version-badge">v{{ version.version }}</span>
+                <span>{{ version.title || '未命名章节' }}</span>
+                <el-tag size="small" :type="version.status === 'published' ? 'success' : version.status === 'review' ? 'warning' : 'info'">
+                  {{ version.status === 'published' ? '已发布' : version.status === 'review' ? '审核中' : '草稿' }}
+                </el-tag>
+              </div>
+              <div class="muted small">
+                {{ version.note || '保存' }} · {{ version.operator_name || '系统' }} · {{ new Date(version.created_at).toLocaleString('zh-CN', { hour12: false }) }} · {{ version.quiz_count }} 道题
+              </div>
+              <div class="muted small version-excerpt">{{ version.excerpt }}</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-shrink: 0">
+              <button class="btn btn-outline btn-sm" @click="viewVersion(version)">查看</button>
+              <button class="btn btn-outline btn-sm" :disabled="restoring" @click="restoreVersion(version)">回滚</button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="empty-state" style="padding: 24px">暂无历史版本</div>
+      </div>
+
+      <el-dialog v-model="versionDetailVisible" :title="versionDetail ? `版本 v${versionDetail.version} 详情` : '版本详情'" width="760px">
+        <div v-if="versionDetail">
+          <div class="muted small" style="margin-bottom: 10px">
+            {{ versionDetail.note || '保存' }} · {{ versionDetail.operator_name || '系统' }} · {{ new Date(versionDetail.created_at).toLocaleString('zh-CN', { hour12: false }) }}
+            · {{ versionDetail.quizzes?.length || 0 }} 道题 · 状态：{{ versionDetail.status === 'published' ? '已发布' : versionDetail.status === 'review' ? '审核中' : '草稿' }}
+          </div>
+          <div class="markdown-preview markdown-body" style="max-height: 460px" v-html="versionPreviewHtml"></div>
+        </div>
+        <template #footer>
+          <el-button @click="versionDetailVisible = false">关闭</el-button>
+          <el-button type="primary" :loading="restoring" @click="restoreVersion(versionDetail)">回滚到此版本</el-button>
+        </template>
+      </el-dialog>
     </template>
   </div>
 </template>

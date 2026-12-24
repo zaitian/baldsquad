@@ -18,6 +18,8 @@ type Config struct {
 	DBPath         string
 	JWTSecret      string
 	ContentDir     string
+	UploadDir      string
+	UploadMaxMB    int
 	AdminUser      string
 	AdminPass      string
 	RunTimeout     time.Duration
@@ -46,6 +48,8 @@ func Load() (*Config, error) {
 		DBPath:         env("DB_PATH", "data/baldsquad.db"),
 		JWTSecret:      env("JWT_SECRET", DefaultJWTSecret),
 		ContentDir:     env("CONTENT_DIR", "content"),
+		UploadDir:      env("UPLOAD_DIR", "uploads"),
+		UploadMaxMB:    envInt("UPLOAD_MAX_MB", 5),
 		AdminUser:      env("ADMIN_USER", "admin"),
 		AdminPass:      env("ADMIN_PASS", DefaultAdminPass),
 		RunTimeout:     time.Duration(envInt("RUN_TIMEOUT", 10)) * time.Second,

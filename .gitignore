@@ -11,6 +11,7 @@ dist/
 
 # database & logs
 server/data/
+server/uploads/
 backups/
 *.db
 *.db-shm

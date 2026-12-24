@@ -22,13 +22,15 @@ RUN apk add --no-cache ca-certificates tzdata wget \
 WORKDIR /app
 COPY --from=build /out/baldsquad-server /app/baldsquad-server
 COPY --chown=baldsquad:baldsquad content /app/content
-RUN mkdir -p /app/data && chown -R baldsquad:baldsquad /app/data
+RUN mkdir -p /app/data /app/uploads && chown -R baldsquad:baldsquad /app/data /app/uploads
 
 USER baldsquad
 ENV APP_ENV=production \
     PORT=18080 \
     DB_PATH=/app/data/baldsquad.db \
     CONTENT_DIR=/app/content \
+    UPLOAD_DIR=/app/uploads \
+    UPLOAD_MAX_MB=5 \
     LOG_LEVEL=info
 EXPOSE 18080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

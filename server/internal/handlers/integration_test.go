@@ -65,6 +65,8 @@ quiz:
 		DBPath:         filepath.Join(dir, "test.db"),
 		JWTSecret:      "test-secret-key",
 		ContentDir:     contentDir,
+		UploadDir:      filepath.Join(dir, "uploads"),
+		UploadMaxMB:    5,
 		AdminUser:      "admin",
 		AdminPass:      "admin123456",
 		RunTimeout:     2 * time.Second,

@@ -9,12 +9,22 @@ definePageMeta({
 const { api } = useApi()
 const { data, pending, refresh } = await useAsyncData('admin-stats', () => api<any>('/admin/stats'))
 const syncing = ref(false)
+const syncIssues = ref<any[]>([])
+const syncErrorCount = computed(() => syncIssues.value.filter((issue) => issue.severity === 'error').length)
+const syncWarningCount = computed(() => syncIssues.value.filter((issue) => issue.severity !== 'error').length)
 
 async function syncContent() {
   syncing.value = true
   try {
     const res = await api<any>('/admin/sync-content', { method: 'POST' })
-    ElMessage.success(`同步完成：分类 ${res.categories}、课程 ${res.courses}、章节 ${res.chapters}、题目 ${res.quizzes}`)
+    syncIssues.value = res.issues || []
+    const issueCount = syncIssues.value.length
+    const summary = `同步完成：分类 ${res.categories}、课程 ${res.courses}、章节 ${res.chapters}、题目 ${res.quizzes}${issueCount ? `，校验提示 ${issueCount} 条` : ''}`
+    if (syncErrorCount.value > 0) {
+      ElMessage.warning(summary)
+    } else {
+      ElMessage.success(summary)
+    }
     await refresh()
   } catch (err) {
     ElMessage.error(getErrorMessage(err, '同步失败'))
@@ -50,6 +60,23 @@ useHead({ title: '数据概览 - BaldSquad 后台' })
       <button class="btn btn-primary" :disabled="syncing" @click="syncContent">
         {{ syncing ? '同步中…' : '🔄 同步 Markdown 内容' }}
       </button>
+    </div>
+
+    <div v-if="syncIssues.length" class="admin-card" style="margin-bottom: 20px">
+      <div class="admin-toolbar" style="margin-bottom: 10px">
+        <div>
+          <h3 style="margin: 0; font-size: 15px">最近一次同步校验报告</h3>
+          <p class="muted small" style="margin: 2px 0 0">
+            共 {{ syncIssues.length }} 条提示（错误 {{ syncErrorCount }} 条，警告 {{ syncWarningCount }} 条）
+          </p>
+        </div>
+        <button class="btn btn-ghost btn-sm" @click="syncIssues = []">关闭报告</button>
+      </div>
+      <div v-for="(issue, index) in syncIssues" :key="index" class="sync-issue" :class="issue.severity">
+        <span class="sync-issue-tag">{{ issue.severity === 'error' ? '错误' : '警告' }}</span>
+        <code class="sync-issue-path">{{ issue.path }}</code>
+        <span>{{ issue.message }}</span>
+      </div>
     </div>
 
     <StateBlock v-if="pending" type="loading" title="正在加载数据概览…" />

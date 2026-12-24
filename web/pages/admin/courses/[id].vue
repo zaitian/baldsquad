@@ -9,11 +9,78 @@ definePageMeta({
 const route = useRoute()
 const courseId = computed(() => String(route.params.id))
 const { api } = useApi()
+const keyword = ref('')
+const appliedKeyword = ref('')
+const status = ref('')
+const selected = ref<any[]>([])
+const batching = ref(false)
 
 const { data, pending, refresh } = await useAsyncData(
-  () => `admin-course-chapters-${courseId.value}`,
-  () => api<any>(`/admin/courses/${courseId.value}/chapters`)
+  () => `admin-course-chapters-${courseId.value}-${status.value}-${appliedKeyword.value}`,
+  () =>
+    api<any>(`/admin/courses/${courseId.value}/chapters`, {
+      query: { status: status.value || undefined, keyword: appliedKeyword.value || undefined }
+    })
 )
+
+function search() {
+  appliedKeyword.value = keyword.value.trim()
+}
+
+function onSelectionChange(rows: any[]) {
+  selected.value = rows
+}
+
+const actionLabels: Record<string, string> = {
+  publish: '发布',
+  review: '设为审核中',
+  draft: '设为草稿',
+  delete: '删除'
+}
+
+async function batch(action: string) {
+  if (!selected.value.length) {
+    ElMessage.warning('请先选择要操作的章节')
+    return
+  }
+  if (action === 'delete') {
+    try {
+      await ElMessageBox.confirm(`确定删除选中的 ${selected.value.length} 个章节吗？其题目、评论与学习记录也会被删除。`, '批量删除确认', { type: 'warning' })
+    } catch {
+      return
+    }
+  }
+  batching.value = true
+  try {
+    const res = await api<any>('/admin/batch/chapters', {
+      method: 'POST',
+      body: { ids: selected.value.map((row) => row.id), action }
+    })
+    ElMessage.success(`已${actionLabels[action]} ${res.affected} 个章节`)
+    await refresh()
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '批量操作失败'))
+  } finally {
+    batching.value = false
+  }
+}
+
+async function exportCourse() {
+  try {
+    const blob = await api<any>(`/admin/courses/${courseId.value}/export`, { responseType: 'blob' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${data.value?.course?.slug || 'course'}.zip`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '导出课程失败'))
+  }
+}
+
+const statusText: Record<string, string> = { published: '已发布', review: '审核中', draft: '草稿' }
+const statusTagType: Record<string, 'success' | 'warning' | 'info'> = { published: 'success', review: 'warning', draft: 'info' }
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -77,16 +144,44 @@ useHead({
         <h2 style="margin: 0; font-size: 19px">{{ data?.course?.title }} · 章节列表</h2>
         <p class="muted small" style="margin: 2px 0 0">共 {{ data?.items?.length || 0 }} 个章节</p>
       </div>
-      <div style="display: flex; gap: 10px">
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
         <NuxtLink v-if="data?.course?.slug" :to="`/course/${data.course.slug}`" target="_blank" class="btn btn-outline">
           前台查看课程 ↗
         </NuxtLink>
+        <button class="btn btn-outline" @click="exportCourse">导出课程 zip</button>
         <button class="btn btn-primary" @click="openCreate">+ 新建章节</button>
       </div>
     </div>
 
     <div class="admin-card">
-      <el-table v-loading="pending" :data="data?.items || []" style="width: 100%">
+      <div class="admin-toolbar">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap">
+          <el-select v-model="status" placeholder="全部状态" clearable style="width: 130px" @change="search">
+            <el-option label="已发布" value="published" />
+            <el-option label="审核中" value="review" />
+            <el-option label="草稿" value="draft" />
+          </el-select>
+          <el-input
+            v-model="keyword"
+            placeholder="搜索章节标题 / Slug"
+            clearable
+            style="width: 220px"
+            @keyup.enter="search"
+            @clear="search"
+          />
+          <button class="btn btn-outline" @click="search">搜索</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <span class="muted small" style="align-self: center">已选 {{ selected.length }} 项</span>
+          <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('publish')">批量发布</button>
+          <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('review')">批量审核中</button>
+          <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('draft')">批量草稿</button>
+          <button class="btn btn-outline btn-sm" :disabled="batching" @click="batch('delete')">批量删除</button>
+        </div>
+      </div>
+
+      <el-table v-loading="pending" :data="data?.items || []" style="width: 100%" @selection-change="onSelectionChange">
+        <el-table-column type="selection" width="46" />
         <el-table-column prop="sort" label="排序" width="70" />
         <el-table-column label="章节" min-width="240">
           <template #default="{ row }">
@@ -96,8 +191,8 @@ useHead({
         </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'published' ? 'success' : 'info'" size="small">
-              {{ row.status === 'published' ? '已发布' : '草稿' }}
+            <el-tag :type="statusTagType[row.status] || 'info'" size="small">
+              {{ statusText[row.status] || row.status }}
             </el-tag>
           </template>
         </el-table-column>
@@ -133,6 +228,7 @@ useHead({
         <el-form-item label="状态">
           <el-select v-model="form.status" style="width: 100%">
             <el-option label="已发布" value="published" />
+            <el-option label="审核中" value="review" />
             <el-option label="草稿" value="draft" />
           </el-select>
         </el-form-item>

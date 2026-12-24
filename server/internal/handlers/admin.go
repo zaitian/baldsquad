@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -267,6 +268,12 @@ func (h *Handler) AdminListCourses(c *gin.Context) {
 		like := "%" + escapeLike(keyword) + "%"
 		query = query.Where("(title LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\')", like, like)
 	}
+	if status := strings.TrimSpace(c.Query("status")); status != "" {
+		query = query.Where("status = ?", status)
+	}
+	if catID, err := strconv.ParseUint(strings.TrimSpace(c.Query("category_id")), 10, 64); err == nil && catID > 0 {
+		query = query.Where("category_id = ?", catID)
+	}
 	var total int64
 	query.Count(&total)
 	var courses []models.Course
@@ -352,32 +359,7 @@ func (h *Handler) AdminDeleteCourse(c *gin.Context) {
 		fail(c, http.StatusNotFound, "课程不存在")
 		return
 	}
-	err = h.DB.Transaction(func(tx *gorm.DB) error {
-		var chapterIDs []uint
-		tx.Model(&models.Chapter{}).Where("course_id = ?", course.ID).Pluck("id", &chapterIDs)
-		if len(chapterIDs) > 0 {
-			if err := tx.Where("chapter_id IN ?", chapterIDs).Delete(&models.Quiz{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("chapter_id IN ?", chapterIDs).Delete(&models.Progress{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("chapter_id IN ?", chapterIDs).Delete(&models.Note{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("chapter_id IN ?", chapterIDs).Delete(&models.Comment{}).Error; err != nil {
-				return err
-			}
-		}
-		if err := tx.Where("course_id = ?", course.ID).Delete(&models.Favorite{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("course_id = ?", course.ID).Delete(&models.Chapter{}).Error; err != nil {
-			return err
-		}
-		return tx.Delete(&course).Error
-	})
-	if err != nil {
+	if err := deleteCourse(h.DB, course); err != nil {
 		fail(c, http.StatusInternalServerError, "删除课程失败")
 		return
 	}
@@ -412,15 +394,26 @@ func (h *Handler) AdminListChapters(c *gin.Context) {
 		fail(c, http.StatusNotFound, "课程不存在")
 		return
 	}
+	var total int64
+	h.DB.Model(&models.Chapter{}).Where("course_id = ?", course.ID).Count(&total)
+
+	query := h.DB.Model(&models.Chapter{}).Where("course_id = ?", course.ID)
+	if status := strings.TrimSpace(c.Query("status")); status != "" {
+		query = query.Where("status = ?", status)
+	}
+	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" {
+		like := "%" + escapeLike(keyword) + "%"
+		query = query.Where("(title LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\')", like, like)
+	}
 	var chapters []models.Chapter
-	h.DB.Where("course_id = ?", course.ID).Order("sort asc, id asc").Find(&chapters)
+	query.Order("sort asc, id asc").Find(&chapters)
 	items := make([]gin.H, 0, len(chapters))
 	for _, ch := range chapters {
 		var quizCount int64
 		h.DB.Model(&models.Quiz{}).Where("chapter_id = ?", ch.ID).Count(&quizCount)
 		items = append(items, adminChapterRow(ch, quizCount))
 	}
-	c.JSON(http.StatusOK, gin.H{"course": courseCard(course, int64(len(chapters))), "items": items})
+	c.JSON(http.StatusOK, gin.H{"course": courseCard(course, total), "items": items, "total": total})
 }
 
 func (h *Handler) AdminGetChapter(c *gin.Context) {
@@ -471,7 +464,7 @@ func (h *Handler) normalizeChapterReq(req *adminChapterRequest) string {
 	if req.Status == "" {
 		req.Status = "published"
 	}
-	if req.Status != "draft" && req.Status != "published" {
+	if req.Status != "draft" && req.Status != "review" && req.Status != "published" {
 		return "状态不正确"
 	}
 	return ""
@@ -516,6 +509,9 @@ func (h *Handler) AdminCreateChapter(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "创建章节失败")
 		return
 	}
+	if err := snapshotChapter(h.DB, chapter.ID, currentUser(c), "创建章节"); err != nil {
+		slog.Warn("记录章节初始版本失败", "chapter_id", chapter.ID, "error", err)
+	}
 	c.JSON(http.StatusCreated, gin.H{"chapter": chapter})
 }
 
@@ -551,6 +547,9 @@ func (h *Handler) AdminUpdateChapter(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "更新章节失败")
 		return
 	}
+	if err := snapshotChapter(h.DB, chapter.ID, currentUser(c), "保存章节"); err != nil {
+		slog.Warn("记录章节版本失败", "chapter_id", chapter.ID, "error", err)
+	}
 	c.JSON(http.StatusOK, gin.H{"chapter": req})
 }
 
@@ -565,22 +564,7 @@ func (h *Handler) AdminDeleteChapter(c *gin.Context) {
 		fail(c, http.StatusNotFound, "章节不存在")
 		return
 	}
-	err = h.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("chapter_id = ?", chapter.ID).Delete(&models.Quiz{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("chapter_id = ?", chapter.ID).Delete(&models.Progress{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("chapter_id = ?", chapter.ID).Delete(&models.Note{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("chapter_id = ?", chapter.ID).Delete(&models.Comment{}).Error; err != nil {
-			return err
-		}
-		return tx.Delete(&chapter).Error
-	})
-	if err != nil {
+	if err := deleteChapter(h.DB, chapter); err != nil {
 		fail(c, http.StatusInternalServerError, "删除章节失败")
 		return
 	}
@@ -648,6 +632,9 @@ func (h *Handler) AdminSetQuizzes(c *gin.Context) {
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "保存题目失败")
 		return
+	}
+	if err := snapshotChapter(h.DB, chapter.ID, currentUser(c), "保存题目"); err != nil {
+		slog.Warn("记录章节题目版本失败", "chapter_id", chapter.ID, "error", err)
 	}
 	var quizzes []models.Quiz
 	h.DB.Where("chapter_id = ?", chapter.ID).Order("sort asc, id asc").Find(&quizzes)

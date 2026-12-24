@@ -2054,3 +2054,91 @@ img {
     display: none;
   }
 }
+
+/* ---------- Content production (versions / sync report) ---------- */
+.version-row {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.version-row:last-child {
+  border-bottom: none;
+}
+
+.version-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.version-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.version-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.version-excerpt {
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sync-issue {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 13px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.sync-issue.error {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.sync-issue.warning {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.sync-issue-tag {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.sync-issue-path {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+  background: rgba(15, 23, 42, 0.06);
+  padding: 1px 6px;
+  border-radius: 5px;
+  word-break: break-all;
+}
+
+@media (max-width: 768px) {
+  .version-row {
+    flex-direction: column;
+  }
+}

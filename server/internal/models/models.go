@@ -76,6 +76,21 @@ type Quiz struct {
 	Sort        int    `gorm:"default:0" json:"sort"`
 }
 
+type ChapterVersion struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	ChapterID    uint      `gorm:"not null;index" json:"chapter_id"`
+	Version      int       `gorm:"not null" json:"version"`
+	Title        string    `gorm:"size:200" json:"title"`
+	Summary      string    `gorm:"size:500" json:"summary"`
+	Content      string    `gorm:"type:text" json:"content"`
+	Status       string    `gorm:"size:16" json:"status"`
+	QuizzesJSON  string    `gorm:"type:text" json:"-"`
+	OperatorID   uint      `json:"operator_id"`
+	OperatorName string    `gorm:"size:64" json:"operator_name"`
+	Note         string    `gorm:"size:255" json:"note"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 type Progress struct {
 	ID        uint      `gorm:"primaryKey"`
 	UserID    uint      `gorm:"not null;uniqueIndex:idx_progress_user_chapter"`

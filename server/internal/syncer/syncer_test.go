@@ -3,6 +3,7 @@ package syncer_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"baldsquad/server/internal/config"
@@ -106,6 +107,63 @@ order: 1
 	if count != 0 {
 		t.Fatalf("deleted chapter should be removed")
 	}
+}
+
+func TestSyncValidationReport(t *testing.T) {
+	dir := t.TempDir()
+	contentDir := filepath.Join(dir, "content")
+	writeFile(t, filepath.Join(contentDir, "valid", "category.yaml"), "name: 分类A\nicon: 📘\n")
+	writeFile(t, filepath.Join(contentDir, "valid", "dup", "course.yaml"), "title: 校验课程\n")
+	writeFile(t, filepath.Join(contentDir, "valid", "dup", "01-vars.md"), `---
+title: 变量
+quiz:
+  - question: 非法答案
+    options: ["a", "b"]
+    answer: 5
+    explanation: 越界
+---
+`+"```unknownlang run\nfoo\n```\n")
+	writeFile(t, filepath.Join(contentDir, "valid", "dup", "02-vars.md"), "---\ntitle: 重复 Slug\n---\n正文\n")
+	writeFile(t, filepath.Join(contentDir, "valid", "dup", "03-notitle.md"), "---\nsummary: 缺少标题\n---\n正文\n")
+	writeFile(t, filepath.Join(contentDir, "invalid", "category.yaml"), "icon: ⚠️\n")
+
+	cfg := &config.Config{DBPath: filepath.Join(dir, "test.db")}
+	db, err := database.Open(cfg)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	res, err := syncer.Sync(db, contentDir)
+	if err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if res.Categories != 1 || res.Courses != 1 || res.Chapters != 1 || res.Quizzes != 0 {
+		t.Fatalf("unexpected sync result: %+v", res)
+	}
+	if len(res.Issues) == 0 || len(res.Errors) == 0 {
+		t.Fatalf("expected validation issues and errors, got %+v", res)
+	}
+
+	expectIssue := func(severity, pathPart, msgPart string) {
+		t.Helper()
+		for _, issue := range res.Issues {
+			if issue.Severity == severity && strings.Contains(issue.Path, pathPart) && strings.Contains(issue.Message, msgPart) {
+				return
+			}
+		}
+		t.Fatalf("missing issue severity=%s path~%s msg~%s in %+v", severity, pathPart, msgPart, res.Issues)
+	}
+	expectIssue("warning", "01-vars.md", "无法识别")
+	expectIssue("warning", "01-vars.md", "暂不支持在线运行")
+	expectIssue("error", "01-vars.md", "正确选项索引")
+	expectIssue("error", "02-vars.md", "slug")
+	expectIssue("error", "03-notitle.md", "title")
+	expectIssue("error", "invalid/category.yaml", "name")
 }
 
 func TestSplitFrontmatter(t *testing.T) {

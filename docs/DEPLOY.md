@@ -16,7 +16,7 @@ Nginx（可选，docker compose profile: nginx）
 
 | 组件 | 镜像 / 构建 | 端口 | 数据挂载 |
 | --- | --- | --- | --- |
-| server | `server/Dockerfile`（多阶段 + 非 root 运行） | 18080（仅本机回环发布） | `./server/data`（SQLite）、`./server/content`（内容，只读） |
+| server | `server/Dockerfile`（多阶段 + 非 root 运行） | 18080（仅本机回环发布） | `./server/data`（SQLite）、`./server/content`（内容，只读）、`./server/uploads`（后台上传图片） |
 | web | `web/Dockerfile`（`node .output/server/index.mjs`） | 3000（仅本机回环发布） | — |
 | nginx | `nginx:1.27-alpine`（`--profile nginx`） | 80 / 443 | `deploy/nginx/nginx.conf`、证书目录 |
 
@@ -32,6 +32,8 @@ Nginx（可选，docker compose profile: nginx）
 | `PORT` | 默认 `18080` | API 监听端口 |
 | `DB_PATH` | 容器内固定 `/app/data/baldsquad.db` | SQLite 文件路径 |
 | `CONTENT_DIR` | 容器内固定 `/app/content` | Markdown 教程内容目录 |
+| `UPLOAD_DIR` | 默认 `uploads`（容器内 `/app/uploads`） | 后台图片上传目录，需持久化并纳入备份 |
+| `UPLOAD_MAX_MB` | 默认 `5` | 单张图片大小上限（MB），支持 JPG / PNG / GIF / WebP |
 | `RUN_TIMEOUT` / `RUN_CONCURRENCY` | 默认 `10` / `4` | 在线运行超时（秒）与并发上限 |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error`，输出 JSON 结构化日志 |
 
@@ -211,6 +213,8 @@ DB_PATH=./server/data/baldsquad.db BACKUP_DIR=./backups RETENTION_DAYS=14 ./depl
 
 - 未安装 `sqlite3` 命令时脚本会退化为文件拷贝（仍会复制 `-wal` / `-shm`），建议正式环境安装 `sqlite3` 以获得一致性备份。
 - 备份文件建议同步到异地（如对象存储、另一台服务器），防止单机磁盘损坏。
+- 后台上传的图片位于 `server/uploads`（容器内 `/app/uploads`），请与 `server/data` 一起纳入定期备份，例如：
+  `tar -czf backups/uploads-$(date +%Y%m%d).tar.gz -C server uploads`。
 
 ### 恢复演练（建议每月一次）
 

@@ -11,6 +11,8 @@ services:
       PORT: 18080
       DB_PATH: /app/data/baldsquad.db
       CONTENT_DIR: /app/content
+      UPLOAD_DIR: /app/uploads
+      UPLOAD_MAX_MB: ${UPLOAD_MAX_MB:-5}
       JWT_SECRET: ${JWT_SECRET:-}
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASS: ${ADMIN_PASS:-}
@@ -20,6 +22,7 @@ services:
     volumes:
       - ./server/data:/app/data
       - ./server/content:/app/content:ro
+      - ./server/uploads:/app/uploads
     ports:
       - "127.0.0.1:${SERVER_PORT:-18080}:18080"
     healthcheck:
