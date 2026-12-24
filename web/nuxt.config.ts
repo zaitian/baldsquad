@@ -7,8 +7,10 @@ export default defineNuxtConfig({
     importStyle: 'css'
   },
   runtimeConfig: {
+    apiProxyTarget: process.env.API_PROXY_TARGET || 'http://127.0.0.1:18080',
     public: {
-      apiBase: process.env.NUXT_PUBLIC_API_BASE || '/api'
+      apiBase: process.env.NUXT_PUBLIC_API_BASE || '/api',
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000'
     }
   },
   nitro: {
@@ -23,8 +25,10 @@ export default defineNuxtConfig({
       title: 'BaldSquad 编程学习教程',
       meta: [
         { name: 'description', content: 'BaldSquad 是一个面向编程初学者的在线教程学习平台，支持图文教程、在线运行代码、测验与学习进度记录。' },
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' }
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'theme-color', content: '#2563eb' }
       ],
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
       htmlAttrs: { lang: 'zh-CN' }
     }
   },

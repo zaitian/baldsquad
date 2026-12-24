@@ -11,8 +11,29 @@ const { data, error, pending, refresh } = await useAsyncData(
   () => api<any>('/courses', { query: { category: slug.value, page_size: 50 } })
 )
 
-useHead({
-  title: () => `${category.value?.name || '分类'} - BaldSquad`
+if (catData.value && !category.value) {
+  throw createError({ statusCode: 404, statusMessage: '分类不存在', fatal: true })
+}
+
+const config = useRuntimeConfig()
+const siteUrl = computed(() => String(config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, ''))
+
+useSeo({
+  title: () => `${category.value?.name || '分类'} - BaldSquad`,
+  description: () => category.value?.description || `BaldSquad ${category.value?.name || ''}分类下的全部课程`,
+  path: () => `/category/${slug.value}`,
+  jsonLd: () => {
+    const c = category.value
+    if (!c) return null
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: `${c.name} - BaldSquad`,
+      description: c.description || '',
+      url: `${siteUrl.value}/category/${c.slug}`,
+      isPartOf: { '@type': 'WebSite', name: 'BaldSquad', url: siteUrl.value }
+    }
+  }
 })
 </script>
 

@@ -81,7 +81,10 @@ function formatTime(value: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-useHead({ title: '我的消息 - BaldSquad' })
+useHead({
+  title: '我的消息 - BaldSquad',
+  meta: [{ name: 'robots', content: 'noindex, nofollow' }]
+})
 </script>
 
 <template>

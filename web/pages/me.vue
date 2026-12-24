@@ -102,7 +102,10 @@ const tabs = computed(() => [
   { key: 'wrong' as const, label: '错题本', count: wrongCount.value }
 ])
 
-useHead({ title: '学习中心 - BaldSquad' })
+useHead({
+  title: '学习中心 - BaldSquad',
+  meta: [{ name: 'robots', content: 'noindex, nofollow' }]
+})
 </script>
 
 <template>

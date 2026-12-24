@@ -30,6 +30,7 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/search/hot", h.HotSearches)
 	api.GET("/paths", h.ListPaths)
 	api.GET("/paths/:slug", h.GetPath)
+	api.GET("/seo/sitemap", h.Sitemap)
 
 	api.POST("/chapters/:id/progress", middleware.RequireAuth(), h.MarkProgress)
 	api.GET("/chapters/:id/note", middleware.RequireAuth(), h.GetNote)
@@ -60,7 +61,7 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.POST("/analytics/dwell", h.TrackDwell)
 	api.POST("/analytics/quiz-start", h.TrackQuizStart)
 
-	admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin(), middleware.AuditAdmin(db))
+	admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin(), middleware.AuditAdmin(db), h.ContentCacheInvalidator())
 	{
 		admin.GET("/stats", h.AdminStats)
 

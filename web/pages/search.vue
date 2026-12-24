@@ -74,8 +74,11 @@ function applyFilters(next: { type?: string; category?: string; level?: string }
   router.push({ path: '/search', query })
 }
 
-useHead({
-  title: () => (q.value ? `搜索：${q.value} - BaldSquad` : '搜索 - BaldSquad')
+useSeo({
+  title: () => (q.value ? `搜索：${q.value} - BaldSquad` : '搜索 - BaldSquad'),
+  description: () => (q.value ? `在 BaldSquad 搜索「${q.value}」相关的课程与章节` : '搜索 BaldSquad 课程与教程章节'),
+  path: () => (q.value ? `/search?q=${encodeURIComponent(q.value)}` : '/search'),
+  noindex: true
 })
 </script>
 

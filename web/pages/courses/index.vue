@@ -39,7 +39,11 @@ const levels = [
   { value: 'advanced', label: '高级' }
 ]
 
-useHead({ title: '全部课程 - BaldSquad' })
+useSeo({
+  title: '全部课程 - BaldSquad',
+  description: '浏览 BaldSquad 全部编程课程，按分类与难度筛选，从零基础入门到进阶实战。',
+  path: '/courses'
+})
 </script>
 
 <template>

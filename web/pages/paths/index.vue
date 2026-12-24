@@ -4,7 +4,11 @@ const { data, pending, error, refresh } = await useAsyncData('learning-paths', (
 
 const levelText: Record<string, string> = { beginner: '入门', intermediate: '进阶', advanced: '高级' }
 
-useHead({ title: '学习路径 - BaldSquad' })
+useSeo({
+  title: '学习路径 - BaldSquad',
+  description: '按顺序学习一组课程，循序渐进掌握完整技能体系。BaldSquad 提供前端工程师、Go 后端工程师等学习路径。',
+  path: '/paths'
+})
 </script>
 
 <template>

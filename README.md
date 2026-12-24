@@ -15,6 +15,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 - 学习路径：按路径（如「前端工程师入门」「Go 后端工程师入门」）连续学习多门课程，展示路径进度与下一步推荐，学习页标注本章在路径中的位置
 - 学习增强：错题本（答错自动收集、支持重做与移除）、学习日历与连续学习天数打卡、笔记搜索 / 按课程分组 / 导出 Markdown、章节完成后推荐相关课程
 - 学习记录：标记章节完成、收藏课程、记录个人笔记
+- SEO：每页输出 canonical、Open Graph / Twitter 分享卡片与 JSON-LD（课程 Course、章节 Article、面包屑），提供 `/robots.txt` 与动态 `/sitemap.xml`，不存在的课程 / 章节返回真实 404 状态码
 - 搜索：基于 SQLite FTS5 的中文全文检索，支持关键字高亮、按课程 / 章节类型与分类 / 难度筛选，展示搜索耗时与热门搜索词
 - 评论问答：楼中楼多级回复、@回复与 @ 提及提醒、评论者头像（表情或上传图片）、删除自己的评论
 - 消息通知：站内消息中心，接收回复提醒、@ 提及与管理员审核通知，支持已读 / 全部已读 / 删除与未读角标
@@ -38,7 +39,9 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 
 | 模块 | 技术 |
 | --- | --- |
-| 后端 API | Go、Gin、GORM、SQLite（FTS5 全文检索）、JWT、bcrypt |
+| 后端 API | Go、Gin、GORM、SQLite（默认，FTS5 全文检索）或 PostgreSQL 16+、JWT、bcrypt |
+| 数据库与性能 | SQLite / PostgreSQL 方言切换与迁移命令、进程内 TTL 缓存（后台写操作自动失效）、上传图片自动压缩、CDN 前缀、慢 SQL 日志与索引补齐 |
+| SEO | 服务端渲染 meta、canonical、Open Graph / Twitter 卡片、JSON-LD（Course / Article / BreadcrumbList）、动态 `sitemap.xml` 与 `robots.txt` |
 | 代码运行器 | 可切换：本地子进程（临时目录 + 超时）或 Docker 沙箱（只读文件系统、禁网、CPU / 内存 / 进程数限制、超时强杀），支持 JS / Python / Go / Java / C / C++ / PHP / Ruby |
 | 前端 | Nuxt 3（SSR）、Vue 3、Element Plus（后台）、markdown-it、highlight.js |
 | 内容管理 | Markdown 文件 + YAML Frontmatter 同步入库，也支持后台在线编辑 |
@@ -113,7 +116,13 @@ go run .
 | `APP_ENV` | `development` | 运行环境；设为 `production` 时会强制校验密钥与管理密码 |
 | `LOG_LEVEL` | `info` | 日志级别：`debug` / `info` / `warn` / `error`，后端输出 JSON 结构化日志 |
 | `PORT` | `18080` | API 服务端口 |
-| `DB_PATH` | `data/baldsquad.db` | SQLite 数据库路径 |
+| `DB_PATH` | `data/baldsquad.db` | SQLite 数据库路径（`DB_DRIVER=sqlite` 时生效） |
+| `DB_DRIVER` | `sqlite` | 数据库类型：`sqlite` 或 `postgres`（设为 `postgres` 时必须提供 `DATABASE_URL`） |
+| `DATABASE_URL` | 空 | PostgreSQL 连接串，例如 `postgres://user:pass@host:5432/baldsquad?sslmode=disable` |
+| `CACHE_TTL` | `30` | 首页 / 分类 / 站点地图等公开响应的进程内缓存时间（秒），后台写操作会立即失效缓存 |
+| `SLOW_SQL_MS` | `500` | 慢查询日志阈值（毫秒），慢 SQL 以 WARN 级别记录 |
+| `IMAGE_MAX_WIDTH` / `IMAGE_QUALITY` | `1600` / `82` | 上传的 JPEG / PNG 图片最大宽度与压缩质量（自动等比缩放并重新编码） |
+| `CDN_BASE_URL` | 空 | 可选 CDN 域名，设置后上传图片返回的 URL 会加上该前缀（如 `https://cdn.example.com`） |
 | `JWT_SECRET` | `baldsquad-dev-secret-change-me` | JWT 签名密钥（生产环境必须设置为 ≥16 位且非默认值） |
 | `CONTENT_DIR` | `content` | Markdown 内容目录 |
 | `UPLOAD_DIR` | `uploads` | 后台图片上传目录（通过 `/api/uploads/:name` 访问） |
@@ -129,6 +138,7 @@ go run .
 | `RUNNER_IMAGE_PREFIX` | `baldsquad-runner-` | 每语言沙箱镜像前缀（镜像名 `<前缀><语言>:latest`） |
 | `SENSITIVE_WORD_FILE` | `config/sensitive_words.txt` | 评论敏感词词库文件（每行一个词，`#` 注释，文件不存在时仅用内置词库） |
 | `SENSITIVE_WORDS` | 空 | 额外评论敏感词（逗号分隔），与内置词库、词库文件合并生效 |
+| `NUXT_PUBLIC_SITE_URL` | `http://localhost:3000` | 前端公开访问地址（生产环境请设置为正式域名），用于 canonical、OG 卡片、sitemap 与 robots.txt；使用 docker-compose 时通过 `.env` 中的 `SITE_URL` 传入 |
 
 ### 2. 启动前端
 
@@ -174,6 +184,17 @@ docker compose -f docker-compose.yml -f docker-compose.docker-runner.yml up -d -
 - 沙箱容器默认参数：只读根文件系统、临时 `tmpfs`、`--network none`、`--cap-drop ALL`、`--security-opt no-new-privileges`、内存 / CPU / 进程数限制、超时强杀并清理容器
 - 源码通过 stdin 传入容器，不在宿主机挂载任何目录；Go 镜像内置预热的只读编译缓存，编译型语言也可在秒级完成
 - 启用 `docker-compose.docker-runner.yml` 会挂载 `/var/run/docker.sock`（等价于宿主机 root 权限），请仅在需要沙箱的服务器上启用，并配合非 root 账号与独立主机
+
+**使用 PostgreSQL（可选）**：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d --build
+# 如需把现有 SQLite 数据迁移到 PostgreSQL：
+DATABASE_URL='postgres://baldsquad:baldsquad@127.0.0.1:5432/baldsquad?sslmode=disable' \
+  bash deploy/scripts/migrate-to-postgres.sh
+```
+
+> 说明：SQLite 模式使用 FTS5 全文检索；切换到 PostgreSQL 后搜索自动降级为大小写不敏感的 `LIKE`（可使用 `pg_trgm` 等后续优化）。更多细节见 [docs/DEPLOY.md](./docs/DEPLOY.md)。
 
 - 健康检查：`GET /api/health`（数据库不可用时返回 503）
 - 结构化日志：后端输出 JSON 日志，含 `request_id` / `status` / `latency_ms` 等字段
@@ -251,7 +272,8 @@ console.log("Hello, BaldSquad!");
 | --- | --- |
 | 健康检查 | `GET /health`（返回服务与数据库状态） |
 | 认证 | `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`POST /auth/password`、`GET /auth/me` |
-| 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=&type=&category=&level=`、`GET /search/hot` |
+| 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=&type=&category=&level=`、`GET /search/hot`、`GET /seo/sitemap` |
+| SEO（前端路由） | `GET /robots.txt`、`GET /sitemap.xml`（由 Nuxt 服务端路由动态生成） |
 | 学习 | `POST /chapters/:id/progress`、`POST /courses/:id/favorite`、`GET/POST /chapters/:id/note`、`GET /me/learning` |
 | 头像与消息（需登录） | `PUT /me/avatar`、`POST /me/avatar/upload`、`GET /me/notifications`、`GET /me/notifications/unread-count`、`POST /me/notifications/:id/read`、`POST /me/notifications/read-all`、`DELETE /me/notifications/:id` |
 | 学习路径（公开） | `GET /paths`、`GET /paths/:slug`（首次启动自动创建「前端工程师入门」「Go 后端工程师入门」示例路径） |

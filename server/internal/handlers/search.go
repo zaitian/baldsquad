@@ -60,10 +60,15 @@ func (h *Handler) Search(c *gin.Context) {
 	var courseIDs, chapterIDs []uint
 	match := searchtext.BuildMatchQuery(q)
 	if match != "" {
-		var err error
-		courseIDs, chapterIDs, err = h.ftsSearchIDs(match, filters)
-		if err != nil {
-			slog.Warn("全文检索失败，降级为 LIKE 查询", "error", err, "q", q)
+		if h.UseFTS {
+			var err error
+			courseIDs, chapterIDs, err = h.ftsSearchIDs(match, filters)
+			if err != nil {
+				slog.Warn("全文检索失败，降级为 LIKE 查询", "error", err, "q", q)
+				courseIDs, chapterIDs = h.likeSearchIDs(q, filters)
+			}
+		} else {
+			// PostgreSQL (or FTS disabled): fall back to case-insensitive LIKE matching.
 			courseIDs, chapterIDs = h.likeSearchIDs(q, filters)
 		}
 	}
@@ -73,6 +78,10 @@ func (h *Handler) Search(c *gin.Context) {
 
 	total := len(courseRows) + len(chapterRows)
 	h.recordEvent(c, eventSearch, 0, int64(total), truncateRunes(q, 60), c.Query("visitor_id"))
+	if total > 0 {
+		// Keep the cached hot keyword list fresh when a search produced results.
+		h.cache.Delete("search_hot")
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"q":        q,
 		"courses":  courseRows,
@@ -104,15 +113,15 @@ func (h *Handler) ftsSearchIDs(match string, filters searchFilters) (courseIDs, 
 }
 
 func (h *Handler) likeSearchIDs(q string, filters searchFilters) (courseIDs, chapterIDs []uint) {
-	like := "%" + escapeLike(q) + "%"
+	like := "%" + strings.ToLower(escapeLike(q)) + "%"
 	if filters.Type != "chapter" {
 		h.DB.Model(&models.Course{}).
-			Where("status = ? AND (title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')", "published", like, like, like).
+			Where("status = ? AND (LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(summary) LIKE ? ESCAPE '\\' OR LOWER(tags) LIKE ? ESCAPE '\\')", "published", like, like, like).
 			Order("sort asc, id asc").Limit(50).Pluck("id", &courseIDs)
 	}
 	if filters.Type != "course" {
 		h.DB.Model(&models.Chapter{}).
-			Where("status = ? AND (title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')", "published", like, like, like).
+			Where("status = ? AND (LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(summary) LIKE ? ESCAPE '\\' OR LOWER(content) LIKE ? ESCAPE '\\')", "published", like, like, like).
 			Order("course_id asc, sort asc").Limit(100).Pluck("id", &chapterIDs)
 	}
 	return courseIDs, chapterIDs
@@ -222,6 +231,10 @@ func (h *Handler) buildSearchChapterRows(ids []uint, q string, filters searchFil
 
 // HotSearches returns the most frequent keywords that produced results in the last 30 days.
 func (h *Handler) HotSearches(c *gin.Context) {
+	if cached, ok := h.cache.Get("search_hot"); ok {
+		c.JSON(http.StatusOK, cached)
+		return
+	}
 	const days = 30
 	now := time.Now()
 	since := eventDate(now.AddDate(0, 0, -(days - 1)))
@@ -231,10 +244,10 @@ func (h *Handler) HotSearches(c *gin.Context) {
 		Where("type = ? AND meta <> '' AND value > ? AND date >= ? AND date <= ?", eventSearch, 0, since, eventDate(now)).
 		Group("meta").Order("count DESC, keyword ASC").Limit(8).Scan(&rows).Error; err != nil {
 		slog.Warn("查询热门搜索词失败", "error", err)
-		c.JSON(http.StatusOK, gin.H{"days": days, "items": rows})
-		return
 	}
-	c.JSON(http.StatusOK, gin.H{"days": days, "items": rows})
+	payload := gin.H{"days": days, "items": rows}
+	h.cache.SetWithTTL("search_hot", payload, 5*time.Minute)
+	c.JSON(http.StatusOK, payload)
 }
 
 func makeSnippet(content, keyword string, length int) string {

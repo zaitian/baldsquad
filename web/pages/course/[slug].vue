@@ -9,6 +9,10 @@ const { data, error, pending, refresh } = await useAsyncData(
   () => api<any>(`/courses/${slug.value}`)
 )
 
+if (error.value) {
+  throw pageError(error.value, '课程不存在或尚未发布')
+}
+
 const course = computed(() => data.value?.course)
 const coverIsImage = computed(() => /^https?:\/\//.test(course.value?.cover || ''))
 const chapters = computed<any[]>(() => data.value?.chapters || [])
@@ -38,9 +42,51 @@ async function toggleFavorite() {
   }
 }
 
-useHead({
+const config = useRuntimeConfig()
+const siteUrl = computed(() => String(config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, ''))
+
+useSeo({
   title: () => `${course.value?.title || '课程详情'} - BaldSquad`,
-  meta: [{ name: 'description', content: () => course.value?.summary || '' }]
+  description: () => course.value?.summary || '',
+  path: () => `/course/${slug.value}`,
+  type: 'course',
+  image: () => (/^https?:\/\//.test(course.value?.cover || '') ? course.value.cover : undefined),
+  jsonLd: () => {
+    const c = course.value
+    if (!c) return null
+    const url = `${siteUrl.value}/course/${c.slug}`
+    const image = /^https?:\/\//.test(c.cover || '') ? c.cover : `${siteUrl.value}/og-default.png`
+    return [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Course',
+        name: c.title,
+        description: c.summary || '',
+        url,
+        image,
+        inLanguage: 'zh-CN',
+        educationalLevel: courseLevelLabel(c.level),
+        provider: {
+          '@type': 'Organization',
+          name: 'BaldSquad',
+          sameAs: siteUrl.value
+        },
+        hasCourseInstance: {
+          '@type': 'CourseInstance',
+          courseMode: 'online',
+          courseWorkload: `PT${Math.max(c.chapter_count || 1, 1)}H`
+        }
+      },
+      buildBreadcrumbJsonLd(
+        [
+          { name: '首页', path: '/' },
+          { name: c.category?.name || '分类', path: `/category/${c.category?.slug || ''}` },
+          { name: c.title, path: `/course/${c.slug}` }
+        ],
+        siteUrl.value
+      )
+    ]
+  }
 })
 </script>
 

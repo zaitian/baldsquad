@@ -9,9 +9,28 @@ function search() {
   if (q) navigateTo({ path: '/search', query: { q } })
 }
 
-useHead({
+const config = useRuntimeConfig()
+const siteUrl = computed(() => String(config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, ''))
+
+useSeo({
   title: 'BaldSquad · 编程学习教程',
-  meta: [{ name: 'description', content: 'BaldSquad 在线教程：JavaScript、Vue、Go、Python、SQL 零基础入门，支持在线运行代码与测验练习。' }]
+  description: 'BaldSquad 在线教程：JavaScript、Vue、Go、Python、SQL 零基础入门，支持在线运行代码与测验练习。',
+  path: '/',
+  jsonLd: () => [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'BaldSquad',
+      url: siteUrl.value,
+      inLanguage: 'zh-CN',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${siteUrl.value}/search?q={search_term_string}`,
+        'query-input': 'required name=search_term_string'
+      }
+    },
+    buildOrganizationJsonLd(siteUrl.value)
+  ]
 })
 </script>
 

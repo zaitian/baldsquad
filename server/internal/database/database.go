@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/glebarez/sqlite"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -16,35 +18,63 @@ import (
 	"baldsquad/server/internal/models"
 )
 
-func Open(cfg *config.Config) (*gorm.DB, error) {
-	if dir := filepath.Dir(cfg.DBPath); dir != "." && dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("create db dir: %w", err)
-		}
+// allModels is the ordered list used for AutoMigrate and data migration.
+var allModels = []any{
+	&models.User{}, &models.Category{}, &models.Course{}, &models.Chapter{},
+	&models.Quiz{}, &models.ChapterVersion{}, &models.Progress{}, &models.Favorite{}, &models.Note{},
+	&models.Comment{}, &models.Notification{}, &models.QuizAttempt{}, &models.RunRecord{}, &models.AdminLog{},
+	&models.AnalyticsEvent{}, &models.LearningPath{}, &models.LearningPathCourse{}, &models.WrongQuestion{},
+}
+
+// IsSQLite reports whether the configured driver is SQLite.
+func IsSQLite(cfg *config.Config) bool {
+	driver := strings.ToLower(strings.TrimSpace(cfg.DBDriver))
+	return driver == "" || driver == "sqlite"
+}
+
+func slowThreshold(cfg *config.Config) time.Duration {
+	ms := cfg.SlowSQLMS
+	if ms <= 0 {
+		ms = 500
 	}
-	gormLogger := logger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), logger.Config{
-		SlowThreshold:             500 * time.Millisecond,
+	return time.Duration(ms) * time.Millisecond
+}
+
+func newGormLogger(cfg *config.Config) logger.Interface {
+	return logger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), logger.Config{
+		SlowThreshold:             slowThreshold(cfg),
 		LogLevel:                  logger.Warn,
 		IgnoreRecordNotFoundError: true,
 	})
-	registerSearchFunctions()
-	db, err := gorm.Open(sqlite.Open(cfg.DBPath+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"), &gorm.Config{
-		Logger: gormLogger,
-	})
+}
+
+func Open(cfg *config.Config) (*gorm.DB, error) {
+	var dialector gorm.Dialector
+	useSQLite := IsSQLite(cfg)
+	if useSQLite {
+		if dir := filepath.Dir(cfg.DBPath); dir != "." && dir != "" {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return nil, fmt.Errorf("create db dir: %w", err)
+			}
+		}
+		registerSearchFunctions()
+		dialector = sqlite.Open(cfg.DBPath + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	} else {
+		dialector = postgres.Open(cfg.DatabaseURL)
+	}
+
+	db, err := gorm.Open(dialector, &gorm.Config{Logger: newGormLogger(cfg)})
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	if err := db.AutoMigrate(
-		&models.User{}, &models.Category{}, &models.Course{}, &models.Chapter{},
-		&models.Quiz{}, &models.ChapterVersion{}, &models.Progress{}, &models.Favorite{}, &models.Note{},
-		&models.Comment{}, &models.Notification{}, &models.QuizAttempt{}, &models.RunRecord{}, &models.AdminLog{},
-		&models.AnalyticsEvent{}, &models.LearningPath{}, &models.LearningPathCourse{}, &models.WrongQuestion{},
-	); err != nil {
+	if err := db.AutoMigrate(allModels...); err != nil {
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
-	if err := ensureSearchIndex(db); err != nil {
-		// Search falls back to LIKE queries when the FTS5 index is unavailable.
-		slog.Warn("初始化全文检索索引失败，搜索将使用降级模式", "error", err)
+	if useSQLite {
+		if err := ensureSearchIndex(db); err != nil {
+			// Search falls back to LIKE queries when the FTS5 index is unavailable.
+			slog.Warn("初始化全文检索索引失败，搜索将使用降级模式", "error", err)
+		}
 	}
 	return db, nil
 }

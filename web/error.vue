@@ -10,7 +10,11 @@ function goHome() {
 }
 
 useHead({
-  title: () => `${isNotFound.value ? '页面不存在' : '出错了'} - BaldSquad`
+  title: () => `${isNotFound.value ? '页面不存在' : '出错了'} - BaldSquad`,
+  meta: [
+    { name: 'description', content: '页面不存在或暂时不可用，返回 BaldSquad 首页继续浏览编程教程。' },
+    { name: 'robots', content: 'noindex, nofollow' }
+  ]
 })
 </script>
 

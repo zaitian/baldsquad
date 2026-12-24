@@ -3,6 +3,10 @@ const route = useRoute()
 const router = useRouter()
 const { user, logout } = useAuth()
 
+useHead({
+  meta: [{ name: 'robots', content: 'noindex, nofollow' }]
+})
+
 const menus = [
   { to: '/admin', label: '数据概览', icon: '📊', exact: true },
   { to: '/admin/analytics', label: '运营报表', icon: '📈' },

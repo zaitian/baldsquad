@@ -39,6 +39,20 @@ type Config struct {
 	SensitiveWordFile string
 	// ExtraSensitiveWords holds additional sensitive words separated by commas or newlines.
 	ExtraSensitiveWords string
+
+	// DBDriver selects the database: sqlite (default) or postgres.
+	DBDriver string
+	// DatabaseURL is the PostgreSQL DSN used when DBDriver=postgres.
+	DatabaseURL string
+	// CacheTTLSeconds controls in-process response caching for home/categories/sitemap.
+	CacheTTLSeconds int
+	// SlowSQLMS logs queries slower than this threshold in milliseconds.
+	SlowSQLMS int
+	// ImageMaxWidth / ImageQuality control upload image compression (0 disables resizing).
+	ImageMaxWidth int
+	ImageQuality  int
+	// CDNBaseURL optionally prefixes uploaded image URLs so they are served from a CDN.
+	CDNBaseURL string
 }
 
 func env(key, fallback string) string {
@@ -81,6 +95,17 @@ func Load() (*Config, error) {
 
 		SensitiveWordFile:   env("SENSITIVE_WORD_FILE", "config/sensitive_words.txt"),
 		ExtraSensitiveWords: env("SENSITIVE_WORDS", ""),
+
+		DBDriver:        strings.ToLower(env("DB_DRIVER", "sqlite")),
+		DatabaseURL:     env("DATABASE_URL", ""),
+		CacheTTLSeconds: envInt("CACHE_TTL", 30),
+		SlowSQLMS:       envInt("SLOW_SQL_MS", 500),
+		ImageMaxWidth:   envInt("IMAGE_MAX_WIDTH", 1600),
+		ImageQuality:    envInt("IMAGE_QUALITY", 82),
+		CDNBaseURL:      strings.TrimRight(env("CDN_BASE_URL", ""), "/"),
+	}
+	if cfg.DBDriver == "postgresql" {
+		cfg.DBDriver = "postgres"
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -95,6 +120,15 @@ func (c *Config) IsProduction() bool {
 func (c *Config) Validate() error {
 	if c.RunnerMode != "" && c.RunnerMode != "local" && c.RunnerMode != "docker" {
 		return fmt.Errorf("RUNNER_MODE 只支持 local 或 docker")
+	}
+	switch c.DBDriver {
+	case "", "sqlite":
+	case "postgres":
+		if strings.TrimSpace(c.DatabaseURL) == "" {
+			return fmt.Errorf("DB_DRIVER=postgres 时必须设置 DATABASE_URL")
+		}
+	default:
+		return fmt.Errorf("DB_DRIVER 只支持 sqlite 或 postgres")
 	}
 	if !c.IsProduction() {
 		return nil

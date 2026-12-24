@@ -9,12 +9,39 @@ const { data, error, pending, refresh } = await useAsyncData(
   () => api<any>(`/paths/${slug.value}`)
 )
 
+if (error.value) {
+  throw pageError(error.value, '学习路径不存在或尚未发布')
+}
+
 const path = computed(() => data.value?.path)
 const levelText: Record<string, string> = { beginner: '入门', intermediate: '进阶', advanced: '高级' }
 
-useHead({
+const config = useRuntimeConfig()
+const siteUrl = computed(() => String(config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, ''))
+
+useSeo({
   title: () => `${path.value?.title || '学习路径'} - BaldSquad`,
-  meta: [{ name: 'description', content: () => path.value?.summary || '' }]
+  description: () => path.value?.summary || '',
+  path: () => `/path/${slug.value}`,
+  jsonLd: () => {
+    const p = path.value
+    if (!p) return null
+    const url = `${siteUrl.value}/path/${p.slug}`
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: p.title,
+      description: p.summary || '',
+      url,
+      numberOfItems: p.courses?.length || 0,
+      itemListElement: (p.courses || []).map((course: any, index: number) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        name: course.title,
+        url: `${siteUrl.value}/course/${course.slug}`
+      }))
+    }
+  }
 })
 </script>
 

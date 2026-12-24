@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"baldsquad/server/internal/config"
+	"baldsquad/server/internal/database"
 	"baldsquad/server/internal/middleware"
 	"baldsquad/server/internal/models"
 	"baldsquad/server/internal/runner"
@@ -24,6 +25,8 @@ type Handler struct {
 	Runner     runner.Runner
 	RunQueue   *runner.Dispatcher
 	sensitive  *sensitiveFilter
+	cache      *responseCache
+	UseFTS     bool
 }
 
 func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
@@ -47,6 +50,10 @@ func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
 	if queueTimeout <= 0 {
 		queueTimeout = 10 * time.Second
 	}
+	cacheTTL := time.Duration(cfg.CacheTTLSeconds) * time.Second
+	if cfg.CacheTTLSeconds <= 0 {
+		cacheTTL = 30 * time.Second
+	}
 	return &Handler{
 		DB:         db,
 		Cfg:        cfg,
@@ -54,6 +61,8 @@ func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
 		Runner:     codeRunner,
 		RunQueue:   runner.NewDispatcher(codeRunner, concurrency, queueSize, queueTimeout),
 		sensitive:  newSensitiveFilter(cfg),
+		cache:      newResponseCache(cacheTTL),
+		UseFTS:     database.IsSQLite(cfg),
 	}
 }
 

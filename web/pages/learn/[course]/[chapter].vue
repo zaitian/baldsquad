@@ -13,6 +13,10 @@ const { data, error, refresh } = await useAsyncData(
   () => api<any>(`/courses/${courseSlug.value}/chapters/${chapterSlug.value}`)
 )
 
+if (error.value) {
+  throw pageError(error.value, '章节不存在或尚未发布')
+}
+
 const course = computed(() => data.value?.course)
 const chapter = computed(() => data.value?.chapter)
 const state = computed(() => data.value?.state || { completed: false, favorite: false, note: '' })
@@ -172,9 +176,56 @@ async function handleContentClick(event: MouseEvent) {
   }
 }
 
-useHead({
+const config = useRuntimeConfig()
+const siteUrl = computed(() => String(config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, ''))
+
+useSeo({
   title: () => `${chapter.value?.title || '学习'} - ${course.value?.title || ''} | BaldSquad`,
-  meta: [{ name: 'description', content: () => chapter.value?.summary || '' }]
+  description: () => chapter.value?.summary || course.value?.summary || '',
+  path: () => `/learn/${courseSlug.value}/${chapterSlug.value}`,
+  type: 'article',
+  image: () => (/^https?:\/\//.test(course.value?.cover || '') ? course.value.cover : undefined),
+  jsonLd: () => {
+    const c = course.value
+    const ch = chapter.value
+    if (!c || !ch) return null
+    const url = `${siteUrl.value}/learn/${c.slug}/${ch.slug}`
+    const image = /^https?:\/\//.test(c.cover || '') ? c.cover : `${siteUrl.value}/og-default.png`
+    const modified = ch.updated_at ? new Date(ch.updated_at).toISOString() : undefined
+    return [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: ch.title,
+        description: ch.summary || c.summary || '',
+        url,
+        mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        datePublished: modified,
+        dateModified: modified,
+        inLanguage: 'zh-CN',
+        image,
+        author: { '@type': 'Organization', name: 'BaldSquad', url: siteUrl.value },
+        publisher: {
+          '@type': 'Organization',
+          name: 'BaldSquad',
+          logo: { '@type': 'ImageObject', url: `${siteUrl.value}/favicon.svg` }
+        },
+        isPartOf: {
+          '@type': 'Course',
+          name: c.title,
+          url: `${siteUrl.value}/course/${c.slug}`
+        }
+      },
+      buildBreadcrumbJsonLd(
+        [
+          { name: '首页', path: '/' },
+          { name: c.title, path: `/course/${c.slug}` },
+          { name: ch.title, path: `/learn/${c.slug}/${ch.slug}` }
+        ],
+        siteUrl.value
+      )
+    ]
+  }
 })
 </script>
 

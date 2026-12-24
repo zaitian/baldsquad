@@ -30,7 +30,11 @@ Nginx（可选，docker compose profile: nginx）
 | `JWT_SECRET` | ≥ 16 位且非默认值 | 建议 `openssl rand -hex 32` 生成 |
 | `ADMIN_USER` / `ADMIN_PASS` | 密码 ≥ 8 位且非默认值 | 仅首次建库时创建管理员；默认密码账号登录后会被要求强制改密 |
 | `PORT` | 默认 `18080` | API 监听端口 |
-| `DB_PATH` | 容器内固定 `/app/data/baldsquad.db` | SQLite 文件路径 |
+| `DB_PATH` | 容器内固定 `/app/data/baldsquad.db` | SQLite 文件路径（`DB_DRIVER=sqlite` 时生效） |
+| `DB_DRIVER` / `DATABASE_URL` | 默认 `sqlite` / 空 | 数据库类型；设为 `postgres` 时必须提供 PostgreSQL 连接串，见「PostgreSQL 部署与迁移」 |
+| `CACHE_TTL` / `SLOW_SQL_MS` | 默认 `30` / `500` | 公开响应进程内缓存时间（秒，后台写操作自动失效）与慢 SQL 日志阈值（毫秒） |
+| `IMAGE_MAX_WIDTH` / `IMAGE_QUALITY` / `CDN_BASE_URL` | 默认 `1600` / `82` / 空 | 上传图片自动压缩的最大宽度与质量；设置 CDN 域名后返回带前缀的图片 URL |
+| `NUXT_PUBLIC_SITE_URL`（前端） | 建议生产域名 | canonical、Open Graph、`sitemap.xml` 与 `robots.txt` 使用的站点地址 |
 | `CONTENT_DIR` | 容器内固定 `/app/content` | Markdown 教程内容目录 |
 | `UPLOAD_DIR` | 默认 `uploads`（容器内 `/app/uploads`） | 后台图片上传目录，需持久化并纳入备份 |
 | `UPLOAD_MAX_MB` | 默认 `5` | 单张图片大小上限（MB），支持 JPG / PNG / GIF / WebP |
@@ -109,6 +113,45 @@ curl -fsS http://127.0.0.1:18080/api/run/languages
 
 > 注意：挂载 `/var/run/docker.sock` 等价于授予宿主机 root 权限，请仅在需要在线运行功能的服务器上启用，并使用独立主机 / 非 root 部署账号；更高隔离需求可替换为 gVisor / Firecracker / Judge0。
 > 后台「代码运行」页面可查看运行记录、各语言成功率与平均耗时，以及当前运行器模式。
+
+### PostgreSQL 部署与迁移
+
+默认使用 SQLite（单机、零依赖，开启 FTS5 全文检索）。多实例或更大并发场景可切换 PostgreSQL 16+：
+
+```bash
+# 1) 使用 PostgreSQL 覆盖配置启动（首次启动自动建表并同步 Markdown 内容）
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d --build
+
+# 2) 如需迁移现有 SQLite 数据（宿主机执行，可重复执行，已有行不会被覆盖）
+DATABASE_URL='postgres://baldsquad:baldsquad@127.0.0.1:5432/baldsquad?sslmode=disable' \
+SQLITE_PATH=../server/data/baldsquad.db \
+bash deploy/scripts/migrate-to-postgres.sh
+# 等价的原始命令：
+# cd server && SQLITE_PATH=data/baldsquad.db DATABASE_URL='...' go run ./cmd/dbmigrate
+```
+
+- 迁移命令按依赖顺序复制所有表（保留原 ID），完成后自动校正 PostgreSQL 自增序列；重复执行不会产生重复数据
+- SQLite 使用 FTS5 全文检索；PostgreSQL 模式下搜索自动降级为大小写不敏感的 `LIKE`（中文检索不受影响，如需更高性能可后续启用 `pg_trgm` 扩展）
+- 数据备份：PostgreSQL 请使用 `pg_dump`，`deploy/scripts/backup.sh` 仅适用于 SQLite
+
+### 性能：缓存、图片压缩与压测
+
+- **响应缓存**：`GET /api/home`、`GET /api/categories`、`GET /api/search/hot`、`GET /api/seo/sitemap` 使用进程内 TTL 缓存（`CACHE_TTL` 秒）；任何后台写操作（内容 / 分类 / 课程 / 章节 / 路径 / 同步 / 导入）成功后立即失效缓存
+- **图片压缩**：上传的 JPG / PNG 会自动按 `IMAGE_MAX_WIDTH` 等比缩放并按 `IMAGE_QUALITY` 重新编码，GIF / WebP 保持原样；`CDN_BASE_URL` 可让返回的图片 URL 指向 CDN（Nginx 已对 `/api/uploads/` 与 `/_nuxt/` 配置长缓存，见 `deploy/nginx/nginx.conf`）
+- **索引补齐**：课程 / 章节 / 评论 / 学习记录 / 通知 / 学习路径等列表接口已建立组合索引；慢 SQL（超过 `SLOW_SQL_MS`）以 WARN 日志输出
+- **压测**：安装 `hey`（`go install github.com/rakyll/hey@latest`）后执行：
+
+```bash
+BASE_URL=http://127.0.0.1:18080 CONCURRENCY=10 REQUESTS=200 bash deploy/scripts/loadtest.sh
+```
+
+  脚本依次压测 `/api/home`、`/api/courses`、`/api/courses/javascript`、`/api/search?q=变量`、`/api/paths`；验收参考：单机 SQLite + FTS5 下搜索接口 P95 应低于 200ms，首页等其他公开接口低于 100ms。
+
+### SEO 配置
+
+- 在 `.env` 中设置 `SITE_URL=https://你的域名`（前端运行时变量 `NUXT_PUBLIC_SITE_URL`），否则 canonical / OG / sitemap 会使用 `http://localhost:3000`
+- 部署后可验证：`curl -s https://你的域名/robots.txt`、`curl -s https://你的域名/sitemap.xml`，以及课程页源码中的 `<link rel="canonical">` 与 `application/ld+json`
+- 后台页面、个人中心、消息中心、登录 / 注册与搜索结果页均输出 `noindex, nofollow`；不存在的课程 / 章节 / 路径返回 404 状态码
 
 ### 本地开发（非 Docker）
 

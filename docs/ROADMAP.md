@@ -166,10 +166,10 @@
 - [x] 运行记录与统计
 
 #### 2. 数据库与性能（P1）
-- [ ] 数据库适配 PostgreSQL（GORM 方言切换 + 迁移脚本）
-- [ ] 首页/课程页数据缓存（Redis 或进程内缓存 + 主动失效）
-- [ ] 静态资源 CDN / 图片压缩
-- [ ] 压测与慢查询检查（列表接口索引补齐）
+- [x] 数据库适配 PostgreSQL（GORM 方言切换 + 迁移脚本）
+- [x] 首页/课程页数据缓存（Redis 或进程内缓存 + 主动失效）
+- [x] 静态资源 CDN / 图片压缩
+- [x] 压测与慢查询检查（列表接口索引补齐）
 
 #### 3. 平台化（P2）
 - [ ] 教师/助教角色：课程归属、内容审核
@@ -179,10 +179,10 @@
 - [ ] 开放 API / Webhook（可选）
 
 #### 4. SEO 与增长（P1）
-- [ ] `robots.txt`、`sitemap.xml`（动态生成章节 URL）
-- [ ] 结构化数据（Course / Article JSON-LD）
-- [ ] OG/Twitter 分享卡片
-- [ ] 规范 URL、canonical、404 状态码
+- [x] `robots.txt`、`sitemap.xml`（动态生成章节 URL）
+- [x] 结构化数据（Course / Article JSON-LD）
+- [x] OG/Twitter 分享卡片
+- [x] 规范 URL、canonical、404 状态码
 
 **验收**：容器沙箱可安全运行不可信代码；搜索与列表 P95 达标；SEO 检查项通过。
 

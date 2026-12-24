@@ -21,6 +21,13 @@ services:
       RUNNER_MODE: ${RUNNER_MODE:-local}
       RUN_QUEUE_SIZE: ${RUN_QUEUE_SIZE:-16}
       RUN_QUEUE_TIMEOUT: ${RUN_QUEUE_TIMEOUT:-10}
+      DB_DRIVER: ${DB_DRIVER:-sqlite}
+      DATABASE_URL: ${DATABASE_URL:-}
+      CACHE_TTL: ${CACHE_TTL:-30}
+      SLOW_SQL_MS: ${SLOW_SQL_MS:-500}
+      IMAGE_MAX_WIDTH: ${IMAGE_MAX_WIDTH:-1600}
+      IMAGE_QUALITY: ${IMAGE_QUALITY:-82}
+      CDN_BASE_URL: ${CDN_BASE_URL:-}
       SENSITIVE_WORD_FILE: ${SENSITIVE_WORD_FILE:-}
       SENSITIVE_WORDS: ${SENSITIVE_WORDS:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -50,6 +57,7 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       NUXT_PUBLIC_API_BASE: /api
+      NUXT_PUBLIC_SITE_URL: ${SITE_URL:-http://localhost:3000}
     depends_on:
       server:
         condition: service_healthy

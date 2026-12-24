@@ -28,7 +28,10 @@ if (user.value) {
   await navigateTo('/')
 }
 
-useHead({ title: '登录 - BaldSquad' })
+useHead({
+  title: '登录 - BaldSquad',
+  meta: [{ name: 'robots', content: 'noindex, nofollow' }]
+})
 </script>
 
 <template>

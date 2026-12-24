@@ -47,8 +47,20 @@ func randomHex(n int) string {
 	return hex.EncodeToString(buf)
 }
 
-// storeUploadedImage validates and stores the multipart "file" image under
-// UploadDir. On failure it writes the error response and returns ok=false.
+// uploadURL returns the public URL for a stored upload, optionally prefixed with CDN_BASE_URL.
+func (h *Handler) uploadURL(name string) string {
+	path := "/api/uploads/" + name
+	if h.Cfg != nil {
+		if base := strings.TrimRight(strings.TrimSpace(h.Cfg.CDNBaseURL), "/"); base != "" {
+			return base + path
+		}
+	}
+	return path
+}
+
+// storeUploadedImage validates, compresses (JPEG/PNG) and stores the multipart
+// "file" image under UploadDir. On failure it writes the error response and
+// returns ok=false.
 func (h *Handler) storeUploadedImage(c *gin.Context) (url, name string, size int64, contentType string, ok bool) {
 	maxBytes := h.uploadMaxBytes()
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes+(1<<20))
@@ -69,22 +81,36 @@ func (h *Handler) storeUploadedImage(c *gin.Context) (url, name string, size int
 	}
 	defer src.Close()
 
-	head := make([]byte, 512)
-	n, readErr := io.ReadFull(src, head)
-	if readErr != nil && readErr != io.ErrUnexpectedEOF {
+	data, readErr := io.ReadAll(io.LimitReader(src, maxBytes+1))
+	if readErr != nil {
 		badRequest(c, "读取上传文件失败")
 		return "", "", 0, "", false
 	}
-	contentType = http.DetectContentType(head[:n])
+	if len(data) == 0 || int64(len(data)) > maxBytes {
+		badRequest(c, fmt.Sprintf("图片大小不能超过 %d MB", maxBytes>>20))
+		return "", "", 0, "", false
+	}
+	head := data
+	if len(head) > 512 {
+		head = head[:512]
+	}
+	contentType = http.DetectContentType(head)
 	ext, allowed := imageExtByType[contentType]
 	if !allowed {
 		badRequest(c, "仅支持 JPG / PNG / GIF / WebP 图片")
 		return "", "", 0, "", false
 	}
-	if _, err := src.Seek(0, io.SeekStart); err != nil {
-		fail(c, http.StatusInternalServerError, "读取上传文件失败")
-		return "", "", 0, "", false
+
+	maxWidth, quality := 1600, 82
+	if h.Cfg != nil {
+		if h.Cfg.ImageMaxWidth > 0 {
+			maxWidth = h.Cfg.ImageMaxWidth
+		}
+		if h.Cfg.ImageQuality > 0 {
+			quality = h.Cfg.ImageQuality
+		}
 	}
+	data, contentType = compressImage(data, contentType, maxWidth, quality)
 
 	dir := h.uploadDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -97,11 +123,11 @@ func (h *Handler) storeUploadedImage(c *gin.Context) (url, name string, size int
 		return "", "", 0, "", false
 	}
 	tmpPath := tmp.Name()
-	written, copyErr := io.Copy(tmp, io.LimitReader(src, maxBytes+1))
+	written, writeErr := tmp.Write(data)
 	closeErr := tmp.Close()
-	if copyErr != nil || closeErr != nil || written > maxBytes {
+	if writeErr != nil || closeErr != nil {
 		_ = os.Remove(tmpPath)
-		badRequest(c, fmt.Sprintf("图片大小不能超过 %d MB", maxBytes>>20))
+		fail(c, http.StatusInternalServerError, "保存图片失败")
 		return "", "", 0, "", false
 	}
 
@@ -112,7 +138,7 @@ func (h *Handler) storeUploadedImage(c *gin.Context) (url, name string, size int
 		fail(c, http.StatusInternalServerError, "保存图片失败")
 		return "", "", 0, "", false
 	}
-	return "/api/uploads/" + name, name, written, contentType, true
+	return h.uploadURL(name), name, int64(written), contentType, true
 }
 
 // AdminUploadImage stores an uploaded image under UploadDir and returns its public URL.

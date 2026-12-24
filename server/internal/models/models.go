@@ -46,21 +46,21 @@ type Course struct {
 	Cover      string    `gorm:"size:255" json:"cover"`
 	Level      string    `gorm:"size:16;default:beginner" json:"level"`
 	Tags       string    `gorm:"size:255" json:"-"`
-	Sort       int       `gorm:"default:0" json:"sort"`
-	Status     string    `gorm:"size:16;default:published" json:"status"`
+	Sort       int       `gorm:"default:0;index:idx_course_status_sort,priority:2" json:"sort"`
+	Status     string    `gorm:"size:16;default:published;index:idx_course_status_sort,priority:1" json:"status"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type Chapter struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`
-	CourseID   uint      `gorm:"not null;uniqueIndex:idx_chapter_course_slug" json:"course_id"`
+	CourseID   uint      `gorm:"not null;uniqueIndex:idx_chapter_course_slug;index:idx_chapter_course_status,priority:1" json:"course_id"`
 	Title      string    `gorm:"size:200;not null" json:"title"`
 	Slug       string    `gorm:"size:120;not null;uniqueIndex:idx_chapter_course_slug" json:"slug"`
 	Summary    string    `gorm:"size:500" json:"summary"`
 	Content    string    `gorm:"type:text" json:"content"`
-	Sort       int       `gorm:"default:0" json:"sort"`
-	Status     string    `gorm:"size:16;default:published" json:"status"`
+	Sort       int       `gorm:"default:0;index:idx_chapter_course_status,priority:3" json:"sort"`
+	Status     string    `gorm:"size:16;default:published;index:idx_chapter_course_status,priority:2" json:"status"`
 	SourcePath string    `gorm:"size:255" json:"source_path"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
@@ -94,8 +94,8 @@ type ChapterVersion struct {
 type Progress struct {
 	ID        uint      `gorm:"primaryKey"`
 	UserID    uint      `gorm:"not null;uniqueIndex:idx_progress_user_chapter"`
-	ChapterID uint      `gorm:"not null;uniqueIndex:idx_progress_user_chapter"`
-	Completed bool      `gorm:"default:false"`
+	ChapterID uint      `gorm:"not null;uniqueIndex:idx_progress_user_chapter;index:idx_progress_chapter"`
+	Completed bool      `gorm:"default:false;index:idx_progress_completed"`
 	UpdatedAt time.Time
 }
 
@@ -118,13 +118,13 @@ type Comment struct {
 	ID              uint      `gorm:"primaryKey"`
 	UserID          uint      `gorm:"not null;index"`
 	User            User      `gorm:"foreignKey:UserID" json:"user"`
-	ChapterID       uint      `gorm:"not null;index"`
-	ParentID        *uint     `json:"parent_id"`
+	ChapterID       uint      `gorm:"not null;index;index:idx_comment_chapter_status,priority:1"`
+	ParentID        *uint     `gorm:"index" json:"parent_id"`
 	ReplyToUserID   *uint     `json:"reply_to_user_id"`
 	ReplyToUsername string    `gorm:"size:64" json:"reply_to_username"`
 	Content         string    `gorm:"type:text;not null" json:"content"`
-	Status          string    `gorm:"size:16;default:visible" json:"status"`
-	CreatedAt       time.Time `json:"created_at"`
+	Status          string    `gorm:"size:16;default:visible;index:idx_comment_chapter_status,priority:2" json:"status"`
+	CreatedAt       time.Time `gorm:"index:idx_comment_chapter_status,priority:3" json:"created_at"`
 }
 
 // Notification is an in-site message delivered to a user, e.g. when someone
@@ -132,7 +132,7 @@ type Comment struct {
 // Type values: reply | mention | audit.
 type Notification struct {
 	ID        uint       `gorm:"primaryKey" json:"id"`
-	UserID    uint       `gorm:"not null;index:idx_notification_user" json:"-"`
+	UserID    uint       `gorm:"not null;index:idx_notification_user;index:idx_notification_user_read,priority:1" json:"-"`
 	Type      string     `gorm:"size:32;index" json:"type"`
 	ActorID   *uint      `json:"actor_id"`
 	ActorName string     `gorm:"size:64" json:"actor_name"`
@@ -142,7 +142,7 @@ type Notification struct {
 	Title     string     `gorm:"size:200" json:"title"`
 	Content   string     `gorm:"size:500" json:"content"`
 	Link      string     `gorm:"size:255" json:"link"`
-	ReadAt    *time.Time `json:"read_at"`
+	ReadAt    *time.Time `gorm:"index:idx_notification_user_read,priority:2" json:"read_at"`
 	CreatedAt time.Time  `json:"created_at"`
 }
 
@@ -189,8 +189,8 @@ type LearningPath struct {
 	Summary   string    `gorm:"size:500" json:"summary"`
 	Cover     string    `gorm:"size:255" json:"cover"`
 	Level     string    `gorm:"size:16;default:beginner" json:"level"`
-	Status    string    `gorm:"size:16;default:published" json:"status"`
-	Sort      int       `gorm:"default:0" json:"sort"`
+	Status    string    `gorm:"size:16;default:published;index:idx_path_status_sort,priority:1" json:"status"`
+	Sort      int       `gorm:"default:0;index:idx_path_status_sort,priority:2" json:"sort"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }

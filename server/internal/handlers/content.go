@@ -10,6 +10,16 @@ import (
 )
 
 func (h *Handler) Home(c *gin.Context) {
+	if cached, ok := h.cache.Get("home"); ok {
+		c.JSON(http.StatusOK, cached)
+		return
+	}
+	payload := h.buildHomePayload()
+	h.cache.Set("home", payload)
+	c.JSON(http.StatusOK, payload)
+}
+
+func (h *Handler) buildHomePayload() gin.H {
 	categories, categoryRows := h.categoryRows()
 	_ = categories
 
@@ -34,11 +44,11 @@ func (h *Handler) Home(c *gin.Context) {
 	h.DB.Model(&models.User{}).Where("status = ?", "active").Count(&stats.Users)
 	h.DB.Model(&models.Comment{}).Where("status = ?", "visible").Count(&stats.Comments)
 
-	c.JSON(http.StatusOK, gin.H{
+	return gin.H{
 		"categories": categoryRows,
 		"courses":    courseRows,
 		"stats":      stats,
-	})
+	}
 }
 
 func (h *Handler) categoryRows() ([]models.Category, []gin.H) {
@@ -65,8 +75,14 @@ func (h *Handler) categoryRows() ([]models.Category, []gin.H) {
 }
 
 func (h *Handler) ListCategories(c *gin.Context) {
+	if cached, ok := h.cache.Get("categories"); ok {
+		c.JSON(http.StatusOK, cached)
+		return
+	}
 	_, rows := h.categoryRows()
-	c.JSON(http.StatusOK, gin.H{"items": rows})
+	payload := gin.H{"items": rows}
+	h.cache.Set("categories", payload)
+	c.JSON(http.StatusOK, payload)
 }
 
 func (h *Handler) ListCourses(c *gin.Context) {
