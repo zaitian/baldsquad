@@ -1,0 +1,75 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"strconv"
+	"time"
+)
+
+const (
+	DefaultJWTSecret = "baldsquad-dev-secret-change-me"
+	DefaultAdminPass = "admin123456"
+)
+
+type Config struct {
+	AppEnv         string
+	Port           string
+	DBPath         string
+	JWTSecret      string
+	ContentDir     string
+	AdminUser      string
+	AdminPass      string
+	RunTimeout     time.Duration
+	RunConcurrency int
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	n, err := strconv.Atoi(env(key, strconv.Itoa(fallback)))
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
+
+func Load() (*Config, error) {
+	cfg := &Config{
+		AppEnv:         env("APP_ENV", "development"),
+		Port:           env("PORT", "18080"),
+		DBPath:         env("DB_PATH", "data/baldsquad.db"),
+		JWTSecret:      env("JWT_SECRET", DefaultJWTSecret),
+		ContentDir:     env("CONTENT_DIR", "content"),
+		AdminUser:      env("ADMIN_USER", "admin"),
+		AdminPass:      env("ADMIN_PASS", DefaultAdminPass),
+		RunTimeout:     time.Duration(envInt("RUN_TIMEOUT", 10)) * time.Second,
+		RunConcurrency: envInt("RUN_CONCURRENCY", 4),
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func (c *Config) IsProduction() bool {
+	return c.AppEnv == "production"
+}
+
+func (c *Config) Validate() error {
+	if !c.IsProduction() {
+		return nil
+	}
+	if c.JWTSecret == "" || c.JWTSecret == DefaultJWTSecret || len(c.JWTSecret) < 16 {
+		return errors.New("生产环境必须设置至少 16 位的 JWT_SECRET，且不能使用默认值")
+	}
+	if c.AdminPass == "" || c.AdminPass == DefaultAdminPass || len(c.AdminPass) < 8 {
+		return errors.New("生产环境必须设置至少 8 位的 ADMIN_PASS，且不能使用默认密码")
+	}
+	return nil
+}

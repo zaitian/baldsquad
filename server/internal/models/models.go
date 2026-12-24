@@ -1,0 +1,132 @@
+package models
+
+import "time"
+
+type User struct {
+	ID                 uint      `gorm:"primaryKey" json:"id"`
+	Username           string    `gorm:"uniqueIndex;size:64;not null" json:"username"`
+	Email              string    `gorm:"size:128;index" json:"email"`
+	PasswordHash       string    `gorm:"size:255;not null" json:"-"`
+	Role               string    `gorm:"size:16;default:student" json:"role"`
+	Status             string    `gorm:"size:16;default:active" json:"status"`
+	Avatar             string    `gorm:"size:255" json:"avatar"`
+	TokenVersion       uint      `gorm:"default:1" json:"-"`
+	MustChangePassword bool      `gorm:"default:false" json:"must_change_password"`
+	CreatedAt          time.Time `json:"created_at"`
+}
+
+type AdminLog struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	UserID    uint      `gorm:"index" json:"user_id"`
+	Username  string    `gorm:"size:64" json:"username"`
+	Method    string    `gorm:"size:16" json:"method"`
+	Path      string    `gorm:"size:255" json:"path"`
+	Status    int       `json:"status"`
+	IP        string    `gorm:"size:64" json:"ip"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Category struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	Name        string    `gorm:"size:64;not null" json:"name"`
+	Slug        string    `gorm:"uniqueIndex;size:64;not null" json:"slug"`
+	Icon        string    `gorm:"size:32" json:"icon"`
+	Description string    `gorm:"size:255" json:"description"`
+	Sort        int       `gorm:"default:0" json:"sort"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type Course struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	CategoryID uint      `gorm:"index;not null" json:"category_id"`
+	Category   Category  `gorm:"foreignKey:CategoryID" json:"category"`
+	Title      string    `gorm:"size:200;not null" json:"title"`
+	Slug       string    `gorm:"uniqueIndex;size:120;not null" json:"slug"`
+	Summary    string    `gorm:"size:500" json:"summary"`
+	Cover      string    `gorm:"size:255" json:"cover"`
+	Level      string    `gorm:"size:16;default:beginner" json:"level"`
+	Tags       string    `gorm:"size:255" json:"-"`
+	Sort       int       `gorm:"default:0" json:"sort"`
+	Status     string    `gorm:"size:16;default:published" json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type Chapter struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	CourseID   uint      `gorm:"not null;uniqueIndex:idx_chapter_course_slug" json:"course_id"`
+	Title      string    `gorm:"size:200;not null" json:"title"`
+	Slug       string    `gorm:"size:120;not null;uniqueIndex:idx_chapter_course_slug" json:"slug"`
+	Summary    string    `gorm:"size:500" json:"summary"`
+	Content    string    `gorm:"type:text" json:"content"`
+	Sort       int       `gorm:"default:0" json:"sort"`
+	Status     string    `gorm:"size:16;default:published" json:"status"`
+	SourcePath string    `gorm:"size:255" json:"source_path"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type Quiz struct {
+	ID          uint   `gorm:"primaryKey" json:"id"`
+	ChapterID   uint   `gorm:"index;not null" json:"chapter_id"`
+	Question    string `gorm:"type:text;not null" json:"question"`
+	OptionsJSON string `gorm:"type:text" json:"-"`
+	Answer      int    `json:"answer"`
+	Explanation string `gorm:"type:text" json:"explanation"`
+	Sort        int    `gorm:"default:0" json:"sort"`
+}
+
+type Progress struct {
+	ID        uint      `gorm:"primaryKey"`
+	UserID    uint      `gorm:"not null;uniqueIndex:idx_progress_user_chapter"`
+	ChapterID uint      `gorm:"not null;uniqueIndex:idx_progress_user_chapter"`
+	Completed bool      `gorm:"default:false"`
+	UpdatedAt time.Time
+}
+
+type Favorite struct {
+	ID        uint      `gorm:"primaryKey"`
+	UserID    uint      `gorm:"not null;uniqueIndex:idx_fav_user_course"`
+	CourseID  uint      `gorm:"not null;uniqueIndex:idx_fav_user_course"`
+	CreatedAt time.Time
+}
+
+type Note struct {
+	ID        uint      `gorm:"primaryKey"`
+	UserID    uint      `gorm:"not null;uniqueIndex:idx_note_user_chapter"`
+	ChapterID uint      `gorm:"not null;uniqueIndex:idx_note_user_chapter"`
+	Content   string    `gorm:"type:text"`
+	UpdatedAt time.Time
+}
+
+type Comment struct {
+	ID        uint      `gorm:"primaryKey"`
+	UserID    uint      `gorm:"not null;index"`
+	User      User      `gorm:"foreignKey:UserID" json:"user"`
+	ChapterID uint      `gorm:"not null;index"`
+	ParentID  *uint     `json:"parent_id"`
+	Content   string    `gorm:"type:text;not null" json:"content"`
+	Status    string    `gorm:"size:16;default:visible" json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type QuizAttempt struct {
+	ID        uint      `gorm:"primaryKey"`
+	UserID    uint      `gorm:"index"`
+	QuizID    uint      `gorm:"index"`
+	Answer    int
+	Correct   bool
+	CreatedAt time.Time
+}
+
+type RunRecord struct {
+	ID         uint      `gorm:"primaryKey"`
+	UserID     *uint     `gorm:"index"`
+	Language   string    `gorm:"size:32"`
+	Code       string    `gorm:"type:text"`
+	Stdout     string    `gorm:"type:text"`
+	Stderr     string    `gorm:"type:text"`
+	Status     string    `gorm:"size:16"`
+	DurationMS int64
+	CreatedAt  time.Time
+}

@@ -1,0 +1,77 @@
+package handlers
+
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"baldsquad/server/internal/config"
+	"baldsquad/server/internal/middleware"
+)
+
+func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
+	h := NewHandler(db, cfg)
+	api := r.Group("/api")
+	api.Use(middleware.OptionalAuth(cfg.JWTSecret, db))
+
+	api.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "ok", "time": time.Now()})
+	})
+
+	api.POST("/auth/register", h.Register)
+	api.POST("/auth/login", h.Login)
+	api.POST("/auth/logout", middleware.RequireAuth(), h.Logout)
+	api.POST("/auth/password", middleware.RequireAuth(), h.ChangePassword)
+	api.GET("/auth/me", middleware.RequireAuth(), h.Me)
+
+	api.GET("/home", h.Home)
+	api.GET("/categories", h.ListCategories)
+	api.GET("/courses", h.ListCourses)
+	api.GET("/courses/:slug", h.GetCourse)
+	api.GET("/courses/:slug/chapters/:chapterSlug", h.GetChapter)
+	api.GET("/search", h.Search)
+
+	api.POST("/chapters/:id/progress", middleware.RequireAuth(), h.MarkProgress)
+	api.GET("/chapters/:id/note", middleware.RequireAuth(), h.GetNote)
+	api.POST("/chapters/:id/note", middleware.RequireAuth(), h.SaveNote)
+	api.POST("/courses/:id/favorite", middleware.RequireAuth(), h.ToggleFavorite)
+	api.POST("/quizzes/submit", h.SubmitQuiz)
+	api.GET("/chapters/:id/comments", h.ListComments)
+	api.POST("/chapters/:id/comments", middleware.RequireAuth(), h.CreateComment)
+	api.DELETE("/comments/:id", middleware.RequireAuth(), h.DeleteComment)
+	api.GET("/run/languages", h.RunLanguages)
+	api.POST("/run", h.RunCode)
+	api.GET("/me/learning", middleware.RequireAuth(), h.MyLearning)
+
+	admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin(), middleware.AuditAdmin(db))
+	{
+		admin.GET("/stats", h.AdminStats)
+
+		admin.GET("/categories", h.AdminListCategories)
+		admin.POST("/categories", h.AdminCreateCategory)
+		admin.PUT("/categories/:id", h.AdminUpdateCategory)
+		admin.DELETE("/categories/:id", h.AdminDeleteCategory)
+
+		admin.GET("/courses", h.AdminListCourses)
+		admin.POST("/courses", h.AdminCreateCourse)
+		admin.PUT("/courses/:id", h.AdminUpdateCourse)
+		admin.DELETE("/courses/:id", h.AdminDeleteCourse)
+		admin.GET("/courses/:id/chapters", h.AdminListChapters)
+		admin.POST("/courses/:id/chapters", h.AdminCreateChapter)
+
+		admin.GET("/chapters/:id", h.AdminGetChapter)
+		admin.PUT("/chapters/:id", h.AdminUpdateChapter)
+		admin.DELETE("/chapters/:id", h.AdminDeleteChapter)
+		admin.PUT("/chapters/:id/quizzes", h.AdminSetQuizzes)
+
+		admin.GET("/comments", h.AdminListComments)
+		admin.PUT("/comments/:id/status", h.AdminUpdateCommentStatus)
+		admin.DELETE("/comments/:id", h.AdminDeleteComment)
+
+		admin.GET("/users", h.AdminListUsers)
+		admin.PUT("/users/:id", h.AdminUpdateUser)
+
+		admin.POST("/sync-content", h.AdminSyncContent)
+	}
+}

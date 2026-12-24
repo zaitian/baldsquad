@@ -1,0 +1,239 @@
+<script setup lang="ts">
+const route = useRoute()
+const { api } = useApi()
+const { user } = useAuth()
+const { render } = useMarkdown()
+
+const courseSlug = computed(() => String(route.params.course))
+const chapterSlug = computed(() => String(route.params.chapter))
+
+const { data, error, refresh } = await useAsyncData(
+  () => `learn-${courseSlug.value}-${chapterSlug.value}-${user.value?.id || 0}`,
+  () => api<any>(`/courses/${courseSlug.value}/chapters/${chapterSlug.value}`)
+)
+
+const course = computed(() => data.value?.course)
+const chapter = computed(() => data.value?.chapter)
+const state = computed(() => data.value?.state || { completed: false, favorite: false, note: '' })
+const rendered = computed(() => render(chapter.value?.content || ''))
+const updatingProgress = ref(false)
+const updatingFavorite = ref(false)
+
+watch(
+  () => chapter.value?.id,
+  () => {
+    if (import.meta.client) window.scrollTo({ top: 0 })
+  }
+)
+
+function formatDate(value: string) {
+  if (!value) return ''
+  return new Date(value).toLocaleDateString('zh-CN')
+}
+
+async function toggleProgress() {
+  if (!user.value) {
+    navigateTo({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  const next = !state.value.completed
+  updatingProgress.value = true
+  try {
+    await api(`/chapters/${chapter.value.id}/progress`, { method: 'POST', body: { completed: next } })
+    data.value.state.completed = next
+    const item = data.value.chapters.find((c: any) => c.id === chapter.value.id)
+    if (item) item.completed = next
+  } catch (err) {
+    window.alert(getErrorMessage(err, '保存学习进度失败'))
+  } finally {
+    updatingProgress.value = false
+  }
+}
+
+async function toggleFavorite() {
+  if (!user.value) {
+    navigateTo({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  updatingFavorite.value = true
+  try {
+    const res = await api<any>(`/courses/${course.value.id}/favorite`, { method: 'POST' })
+    data.value.state.favorite = res.favorite
+  } catch (err) {
+    window.alert(getErrorMessage(err, '操作失败'))
+  } finally {
+    updatingFavorite.value = false
+  }
+}
+
+const languageAlias: Record<string, string> = {
+  js: 'javascript',
+  ts: 'javascript',
+  py: 'python',
+  golang: 'go'
+}
+
+async function runCode(block: HTMLElement, code: string, button: HTMLElement) {
+  const output = block.querySelector('.code-output') as HTMLElement | null
+  if (!output) return
+  const rawLang = (block.dataset.lang || 'javascript').toLowerCase()
+  const language = languageAlias[rawLang] || rawLang
+  output.hidden = false
+  output.classList.remove('error')
+  output.textContent = '正在运行…'
+  button.setAttribute('disabled', 'true')
+  button.textContent = '运行中…'
+  try {
+    const res = await api<any>('/run', { method: 'POST', body: { language, code } })
+    const statusText = res.status === 'success' ? '✓ 运行成功' : res.status === 'timeout' ? '⏱ 运行超时' : '✗ 运行出错'
+    output.replaceChildren()
+    const meta = document.createElement('span')
+    meta.className = 'run-meta'
+    meta.textContent = `${statusText} · ${res.duration_ms} ms`
+    const body = document.createElement('span')
+    body.textContent = [res.stdout, res.stderr].filter(Boolean).join('\n') || '(无输出)'
+    output.append(meta, body)
+    if (res.status !== 'success') output.classList.add('error')
+  } catch (err) {
+    output.classList.add('error')
+    output.textContent = getErrorMessage(err, '运行失败')
+  } finally {
+    button.removeAttribute('disabled')
+    button.textContent = '▶ 运行'
+  }
+}
+
+async function handleContentClick(event: MouseEvent) {
+  const target = (event.target as HTMLElement).closest('[data-action]') as HTMLElement | null
+  if (!target) return
+  const block = target.closest('.code-block') as HTMLElement | null
+  if (!block) return
+  const code = (block.querySelector('pre > code') as HTMLElement | null)?.textContent || ''
+  const action = target.dataset.action
+  if (action === 'copy') {
+    try {
+      await navigator.clipboard.writeText(code)
+      target.textContent = '已复制'
+      setTimeout(() => { target.textContent = '复制' }, 1500)
+    } catch {
+      target.textContent = '复制失败'
+    }
+  } else if (action === 'run') {
+    await runCode(block, code, target)
+  }
+}
+
+useHead({
+  title: () => `${chapter.value?.title || '学习'} - ${course.value?.title || ''} | BaldSquad`,
+  meta: [{ name: 'description', content: () => chapter.value?.summary || '' }]
+})
+</script>
+
+<template>
+  <div>
+    <div v-if="error" class="container section">
+      <div class="empty-state">
+        <div class="icon">📭</div>
+        <div>章节不存在或尚未发布</div>
+        <NuxtLink to="/courses" class="btn btn-outline mt-4">返回全部课程</NuxtLink>
+      </div>
+    </div>
+
+    <div v-else-if="data" class="container learn-wrap">
+      <aside class="learn-sidebar">
+        <div class="side-card">
+          <NuxtLink :to="`/course/${course.slug}`" class="side-course-title">📚 {{ course.title }}</NuxtLink>
+          <div class="chapter-nav">
+            <NuxtLink
+              v-for="(ch, idx) in data.chapters"
+              :key="ch.id"
+              :to="`/learn/${course.slug}/${ch.slug}`"
+              class="chapter-link"
+              :class="{ active: ch.slug === chapter.slug, done: ch.completed }"
+            >
+              <span class="chapter-dot">{{ ch.completed ? '✓' : idx + 1 }}</span>
+              <span>{{ ch.title }}</span>
+            </NuxtLink>
+          </div>
+        </div>
+      </aside>
+
+      <div class="learn-main">
+        <article class="lesson-card">
+          <div class="lesson-head">
+            <div class="breadcrumb">
+              <NuxtLink to="/">首页</NuxtLink>
+              <span>/</span>
+              <NuxtLink :to="`/course/${course.slug}`">{{ course.title }}</NuxtLink>
+              <span>/</span>
+              <span>{{ chapter.title }}</span>
+            </div>
+            <h1 class="lesson-title">{{ chapter.title }}</h1>
+            <div class="lesson-meta">
+              <span>{{ course.category.icon }} {{ course.category.name }}</span>
+              <span>·</span>
+              <span>更新于 {{ formatDate(chapter.updated_at) }}</span>
+            </div>
+            <div class="lesson-actions">
+              <button
+                class="btn"
+                :class="state.completed ? 'btn-success' : 'btn-primary'"
+                :disabled="updatingProgress"
+                @click="toggleProgress"
+              >
+                {{ state.completed ? '✓ 已完成本节' : '标记为已完成' }}
+              </button>
+              <button class="btn btn-outline" :disabled="updatingFavorite" @click="toggleFavorite">
+                {{ state.favorite ? '★ 已收藏课程' : '☆ 收藏课程' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="markdown-body" v-html="rendered.html" @click="handleContentClick"></div>
+        </article>
+
+        <div class="learn-pager">
+          <NuxtLink v-if="data.prev" :to="`/learn/${course.slug}/${data.prev.slug}`" class="pager-card">
+            <div class="pager-label">← 上一节</div>
+            <div class="pager-title">{{ data.prev.title }}</div>
+          </NuxtLink>
+          <div v-else></div>
+          <NuxtLink v-if="data.next" :to="`/learn/${course.slug}/${data.next.slug}`" class="pager-card next">
+            <div class="pager-label">下一节 →</div>
+            <div class="pager-title">{{ data.next.title }}</div>
+          </NuxtLink>
+        </div>
+
+        <QuizPanel v-if="data.quizzes.length" :key="`quiz-${chapter.id}`" :quizzes="data.quizzes" />
+
+        <NotePanel v-if="user" :key="`note-${chapter.id}-${user.id}`" :chapter-id="chapter.id" :initial="state.note" />
+        <div v-else class="panel">
+          <div class="panel-head"><span>📝 我的笔记</span></div>
+          <div class="panel-body">
+            <NuxtLink :to="{ path: '/login', query: { redirect: route.fullPath } }" style="color: var(--primary)">登录</NuxtLink>
+            后可以记录学习笔记、保存学习进度并收藏课程。
+          </div>
+        </div>
+
+        <CommentSection :chapter-id="chapter.id" :comments="data.comments" @refresh="refresh()" />
+      </div>
+
+      <aside class="learn-toc">
+        <div v-if="rendered.toc.length" class="side-card">
+          <div class="toc-title">本页目录</div>
+          <div class="toc-list">
+            <a
+              v-for="item in rendered.toc"
+              :key="item.id"
+              :href="`#${item.id}`"
+              class="toc-link"
+              :class="`level-${item.level}`"
+            >
+              {{ item.text }}
+            </a>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</template>

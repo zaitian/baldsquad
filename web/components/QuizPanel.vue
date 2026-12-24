@@ -1,0 +1,133 @@
+<script setup lang="ts">
+interface Quiz {
+  id: number
+  question: string
+  options: string[]
+}
+
+interface QuizResult {
+  quiz_id: number
+  correct: boolean
+  correct_answer: number
+  explanation: string
+}
+
+const props = defineProps<{ quizzes: Quiz[] }>()
+const { api } = useApi()
+
+const answers = reactive<Record<number, number>>({})
+const results = reactive<Record<number, QuizResult>>({})
+const submitted = ref(false)
+const submitting = ref(false)
+const error = ref('')
+const score = ref(0)
+const correctCount = ref(0)
+
+const letters = 'ABCDEFGH'
+const allAnswered = computed(() => props.quizzes.every((q) => answers[q.id] !== undefined))
+
+function choose(quiz: Quiz, index: number) {
+  if (submitted.value) return
+  answers[quiz.id] = index
+}
+
+async function submit() {
+  error.value = ''
+  if (!allAnswered.value) {
+    error.value = '请先完成所有题目再提交'
+    return
+  }
+  submitting.value = true
+  try {
+    const res = await api<any>('/quizzes/submit', {
+      method: 'POST',
+      body: {
+        answers: props.quizzes.map((q) => ({ quiz_id: q.id, answer: answers[q.id] }))
+      }
+    })
+    for (const r of res.results as QuizResult[]) {
+      results[r.quiz_id] = r
+    }
+    score.value = res.score
+    correctCount.value = res.correct
+    submitted.value = true
+  } catch (err) {
+    error.value = getErrorMessage(err, '提交失败，请稍后再试')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function reset() {
+  submitted.value = false
+  error.value = ''
+  score.value = 0
+  correctCount.value = 0
+  for (const key of Object.keys(answers)) delete answers[Number(key)]
+  for (const key of Object.keys(results)) delete results[Number(key)]
+}
+
+function optionClass(quiz: Quiz, index: number) {
+  if (!submitted.value) {
+    return { selected: answers[quiz.id] === index }
+  }
+  const result = results[quiz.id]
+  if (!result) return {}
+  const isCorrectOption = result.correct_answer === index
+  const isPicked = answers[quiz.id] === index
+  return {
+    correct: isCorrectOption && isPicked,
+    wrong: isPicked && !isCorrectOption
+  }
+}
+</script>
+
+<template>
+  <div class="panel">
+    <div class="panel-head">
+      <span>🧩 本节练习</span>
+      <span class="muted small">共 {{ quizzes.length }} 题</span>
+    </div>
+
+    <div v-for="(quiz, qIndex) in quizzes" :key="quiz.id" class="quiz-item">
+      <div class="quiz-question">{{ qIndex + 1 }}. {{ quiz.question }}</div>
+      <div
+        v-for="(option, oIndex) in quiz.options"
+        :key="oIndex"
+        class="quiz-option"
+        :class="optionClass(quiz, oIndex)"
+        @click="choose(quiz, oIndex)"
+      >
+        <input
+          type="radio"
+          :name="`quiz-${quiz.id}`"
+          :checked="answers[quiz.id] === oIndex"
+          :disabled="submitted"
+        />
+        <span><strong>{{ letters[oIndex] }}.</strong> {{ option }}</span>
+      </div>
+      <div
+        v-if="submitted && results[quiz.id]"
+        class="quiz-explain"
+        :class="results[quiz.id].correct ? 'ok' : 'bad'"
+      >
+        <strong>{{ results[quiz.id].correct ? '回答正确 ✓' : `回答错误 ✗ 正确答案：${letters[results[quiz.id].correct_answer]}` }}</strong>
+        <div v-if="results[quiz.id].explanation" style="margin-top: 4px">{{ results[quiz.id].explanation }}</div>
+      </div>
+    </div>
+
+    <div class="quiz-foot">
+      <div>
+        <span v-if="error" class="form-error" style="margin: 0">{{ error }}</span>
+        <span v-else-if="submitted" class="quiz-score">得分：{{ score }} 分（答对 {{ correctCount }} / {{ quizzes.length }} 题）</span>
+        <span v-else class="muted small">选择每题的答案后提交</span>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <button v-if="submitted" class="btn btn-outline btn-sm" @click="reset">重新作答</button>
+        <button v-else class="btn btn-primary btn-sm" :disabled="submitting" @click="submit">
+          {{ submitting ? '提交中…' : '提交答案' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

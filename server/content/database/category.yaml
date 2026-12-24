@@ -1,0 +1,4 @@
+name: 数据库
+icon: 🗄️
+description: 理解关系型数据库与 SQL，学会用 SELECT、条件过滤和多表连接查询数据。
+sort: 3

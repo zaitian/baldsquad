@@ -1,0 +1,46 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestLoadDefaultsInDevelopment(t *testing.T) {
+	t.Setenv("APP_ENV", "")
+	t.Setenv("JWT_SECRET", "")
+	t.Setenv("ADMIN_PASS", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.AppEnv != "development" || cfg.JWTSecret != DefaultJWTSecret || cfg.AdminPass != DefaultAdminPass {
+		t.Fatalf("unexpected defaults: %+v", cfg)
+	}
+	if cfg.RunConcurrency <= 0 || cfg.RunTimeout <= 0 {
+		t.Fatalf("expected positive runner settings: %+v", cfg)
+	}
+}
+
+func TestProductionRejectsDefaultSecrets(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("JWT_SECRET", DefaultJWTSecret)
+	t.Setenv("ADMIN_PASS", "StrongPass123")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "JWT_SECRET") {
+		t.Fatalf("expected JWT_SECRET validation error, got %v", err)
+	}
+
+	t.Setenv("JWT_SECRET", "a-very-long-production-secret-key")
+	t.Setenv("ADMIN_PASS", DefaultAdminPass)
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ADMIN_PASS") {
+		t.Fatalf("expected ADMIN_PASS validation error, got %v", err)
+	}
+
+	t.Setenv("ADMIN_PASS", "StrongPass123")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("expected valid production config, got %v", err)
+	}
+	if !cfg.IsProduction() {
+		t.Fatalf("expected production env")
+	}
+}

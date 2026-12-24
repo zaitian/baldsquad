@@ -1,0 +1,124 @@
+package syncer_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"baldsquad/server/internal/config"
+	"baldsquad/server/internal/database"
+	"baldsquad/server/internal/models"
+	"baldsquad/server/internal/syncer"
+)
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func TestSyncContentLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	contentDir := filepath.Join(dir, "content")
+	writeFile(t, filepath.Join(contentDir, "frontend", "category.yaml"), "name: 前端开发\nicon: 🎨\nsort: 1\n")
+	writeFile(t, filepath.Join(contentDir, "frontend", "demo", "course.yaml"), "title: 示例课程\nsummary: 演示\nlevel: beginner\ntags: [Demo, 前端]\nsort: 1\n")
+	writeFile(t, filepath.Join(contentDir, "frontend", "demo", "02-second.md"), `---
+title: 第二节
+summary: 第二
+quiz:
+  - question: 1+1=?
+    options: ["1", "2"]
+    answer: 1
+    explanation: 算术
+---
+第二节正文
+`)
+	writeFile(t, filepath.Join(contentDir, "frontend", "demo", "01-first.md"), `---
+title: 第一节
+order: 1
+---
+第一节正文
+`)
+
+	cfg := &config.Config{DBPath: filepath.Join(dir, "test.db")}
+	db, err := database.Open(cfg)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	res, err := syncer.Sync(db, contentDir)
+	if err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if res.Categories != 1 || res.Courses != 1 || res.Chapters != 2 || res.Quizzes != 1 || len(res.Errors) != 0 {
+		t.Fatalf("unexpected sync result: %+v", res)
+	}
+
+	var course models.Course
+	if err := db.Preload("Category").Where("slug = ?", "demo").First(&course).Error; err != nil {
+		t.Fatalf("find course: %v", err)
+	}
+	if course.Category.Name != "前端开发" || course.Tags != "Demo,前端" {
+		t.Fatalf("unexpected course: %+v", course)
+	}
+
+	var chapters []models.Chapter
+	db.Where("course_id = ?", course.ID).Order("sort asc").Find(&chapters)
+	if len(chapters) != 2 || chapters[0].Title != "第一节" || chapters[1].Title != "第二节" {
+		t.Fatalf("unexpected chapter order: %+v", chapters)
+	}
+	if chapters[0].Slug != "first" || chapters[1].Slug != "second" {
+		t.Fatalf("unexpected slugs: %s, %s", chapters[0].Slug, chapters[1].Slug)
+	}
+
+	// Manual chapters created in the admin panel must survive a content sync.
+	manual := models.Chapter{CourseID: course.ID, Title: "手动章节", Slug: "manual", Status: "published"}
+	if err := db.Create(&manual).Error; err != nil {
+		t.Fatalf("create manual chapter: %v", err)
+	}
+
+	// Remove the second chapter file and re-sync; it should be pruned.
+	if err := os.Remove(filepath.Join(contentDir, "frontend", "demo", "02-second.md")); err != nil {
+		t.Fatalf("remove file: %v", err)
+	}
+	res, err = syncer.Sync(db, contentDir)
+	if err != nil {
+		t.Fatalf("second sync: %v", err)
+	}
+	if res.Chapters != 1 || res.Quizzes != 0 {
+		t.Fatalf("expected pruned chapter, got %+v", res)
+	}
+	var count int64
+	db.Model(&models.Chapter{}).Where("course_id = ?", course.ID).Count(&count)
+	if count != 2 {
+		t.Fatalf("expected first + manual chapter to remain, got %d", count)
+	}
+	db.Model(&models.Chapter{}).Where("slug = ?", "second").Count(&count)
+	if count != 0 {
+		t.Fatalf("deleted chapter should be removed")
+	}
+}
+
+func TestSplitFrontmatter(t *testing.T) {
+	fm, body := syncer.SplitFrontmatter("---\ntitle: Hi\r\n---\r\n\r\n# Body\r\n")
+	if fm != "title: Hi" {
+		t.Fatalf("unexpected frontmatter: %q", fm)
+	}
+	if body != "# Body\n" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+
+	fm, body = syncer.SplitFrontmatter("plain markdown")
+	if fm != "" || body != "plain markdown" {
+		t.Fatalf("non-frontmatter content should pass through: %q / %q", fm, body)
+	}
+}

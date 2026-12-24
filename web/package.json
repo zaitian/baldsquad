@@ -1,0 +1,27 @@
+{
+  "name": "baldsquad-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --port 3000",
+    "build": "nuxt build",
+    "preview": "nuxt preview",
+    "typecheck": "nuxt typecheck",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@element-plus/nuxt": "^1.0.0",
+    "element-plus": "^2.9.0",
+    "highlight.js": "^11.11.1",
+    "markdown-it": "^14.1.0",
+    "nuxt": "^3.17.0",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^26.6.12",
+    "typescript": "^5.7.3",
+    "vue-tsc": "^2.2.0"
+  }
+}

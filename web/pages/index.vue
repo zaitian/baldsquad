@@ -1,0 +1,91 @@
+<script setup lang="ts">
+const { api } = useApi()
+const { data, error } = await useAsyncData('home', () => api<any>('/home'))
+const keyword = ref('')
+
+function search() {
+  const q = keyword.value.trim()
+  if (q) navigateTo({ path: '/search', query: { q } })
+}
+
+useHead({
+  title: 'BaldSquad · 编程学习教程',
+  meta: [{ name: 'description', content: 'BaldSquad 在线教程：JavaScript、Vue、Go、Python、SQL 零基础入门，支持在线运行代码与测验练习。' }]
+})
+</script>
+
+<template>
+  <div>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">✨ 边看边练 · 零基础也能学会</div>
+        <h1 class="hero-title">学编程，从 <span class="highlight">BaldSquad</span> 开始</h1>
+        <p class="hero-sub">结构化图文教程 + 可在线运行的代码示例 + 随堂测验，帮你真正掌握每一项技能。</p>
+        <form class="hero-search" @submit.prevent="search">
+          <input v-model="keyword" type="search" placeholder="搜索教程，例如：JavaScript、Go、SQL…" />
+          <button type="submit" class="btn btn-primary" style="padding: 10px 22px">搜索</button>
+        </form>
+        <div v-if="data?.stats" class="hero-stats">
+          <div class="hero-stat">
+            <div class="num">{{ data.stats.courses }}</div>
+            <div class="label">精品课程</div>
+          </div>
+          <div class="hero-stat">
+            <div class="num">{{ data.stats.chapters }}</div>
+            <div class="label">教程章节</div>
+          </div>
+          <div class="hero-stat">
+            <div class="num">{{ data.stats.users }}</div>
+            <div class="label">学习伙伴</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="error" class="container section">
+      <div class="empty-state">
+        <div class="icon">⚠️</div>
+        <div>数据加载失败，请确认后端服务已启动</div>
+      </div>
+    </section>
+
+    <template v-else-if="data">
+      <section class="section container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">教程分类</h2>
+            <p class="section-desc">按学习方向选择感兴趣的领域</p>
+          </div>
+          <NuxtLink to="/courses" class="section-more">查看全部课程 →</NuxtLink>
+        </div>
+        <div class="category-grid">
+          <NuxtLink
+            v-for="cat in data.categories"
+            :key="cat.id"
+            :to="`/category/${cat.slug}`"
+            class="category-card"
+          >
+            <div class="category-icon">{{ cat.icon || '📚' }}</div>
+            <h3 class="category-name">{{ cat.name }}</h3>
+            <p class="category-desc">{{ cat.description }}</p>
+            <span class="category-count">{{ cat.course_count }} 门课程 →</span>
+          </NuxtLink>
+        </div>
+      </section>
+
+      <section class="section container" style="padding-top: 0">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">推荐课程</h2>
+            <p class="section-desc">从零开始的系统化学习路径</p>
+          </div>
+          <NuxtLink to="/courses" class="section-more">更多课程 →</NuxtLink>
+        </div>
+        <div v-if="data.courses.length" class="course-grid">
+          <CourseCard v-for="course in data.courses" :key="course.id" :course="course" />
+        </div>
+        <div v-else class="empty-state">还没有课程，请先到后台同步或创建课程</div>
+      </section>
+    </template>
+  </div>
+</template>

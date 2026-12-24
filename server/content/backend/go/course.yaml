@@ -1,0 +1,8 @@
+title: Go 语言入门
+summary: 学习 Go 语言的基础语法、流程控制、函数、结构体与接口，体验简洁高效的编程方式。
+level: beginner
+tags:
+  - Go
+  - 后端
+  - 并发
+sort: 1

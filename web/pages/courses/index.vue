@@ -1,0 +1,103 @@
+<script setup lang="ts">
+const route = useRoute()
+const router = useRouter()
+const { api } = useApi()
+
+const category = computed(() => (route.query.category as string) || '')
+const level = computed(() => (route.query.level as string) || '')
+const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+
+const { data: catData } = await useAsyncData('categories', () => api<any>('/categories'))
+
+const { data, pending } = await useAsyncData(
+  () => `courses-${category.value}-${level.value}-${page.value}`,
+  () =>
+    api<any>('/courses', {
+      query: {
+        category: category.value || undefined,
+        level: level.value || undefined,
+        page: page.value,
+        page_size: 9
+      }
+    })
+)
+
+const totalPages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 9)))
+
+function updateQuery(patch: Record<string, string | number | undefined>) {
+  const query: Record<string, any> = { ...route.query, ...patch }
+  if (!query.page || query.page === 1) delete query.page
+  if (!query.category) delete query.category
+  if (!query.level) delete query.level
+  router.push({ path: '/courses', query })
+}
+
+const levels = [
+  { value: '', label: '全部难度' },
+  { value: 'beginner', label: '入门' },
+  { value: 'intermediate', label: '进阶' },
+  { value: 'advanced', label: '高级' }
+]
+
+useHead({ title: '全部课程 - BaldSquad' })
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div class="container">
+        <h1 class="page-title">全部课程</h1>
+        <p class="page-desc">共 {{ data?.total || 0 }} 门课程，选择一个方向开始学习吧</p>
+      </div>
+    </div>
+
+    <div class="container section">
+      <div class="filter-bar">
+        <button class="filter-chip" :class="{ active: !category }" @click="updateQuery({ category: undefined, page: 1 })">全部分类</button>
+        <button
+          v-for="cat in catData?.items || []"
+          :key="cat.id"
+          class="filter-chip"
+          :class="{ active: category === cat.slug }"
+          @click="updateQuery({ category: cat.slug, page: 1 })"
+        >
+          {{ cat.icon }} {{ cat.name }}
+        </button>
+      </div>
+
+      <div class="filter-bar">
+        <button
+          v-for="lv in levels"
+          :key="lv.value"
+          class="filter-chip"
+          :class="{ active: level === lv.value }"
+          @click="updateQuery({ level: lv.value || undefined, page: 1 })"
+        >
+          {{ lv.label }}
+        </button>
+      </div>
+
+      <div v-if="pending" class="empty-state">加载中…</div>
+      <div v-else-if="data?.items?.length" class="course-grid">
+        <CourseCard v-for="course in data.items" :key="course.id" :course="course" />
+      </div>
+      <div v-else class="empty-state">
+        <div class="icon">🔍</div>
+        <div>没有找到符合条件的课程</div>
+      </div>
+
+      <div v-if="totalPages > 1" class="pagination">
+        <button :disabled="page <= 1" @click="updateQuery({ page: page - 1 })">上一页</button>
+        <button
+          v-for="p in totalPages"
+          :key="p"
+          :class="{ active: p === page }"
+          @click="updateQuery({ page: p })"
+        >
+          {{ p }}
+        </button>
+        <button :disabled="page >= totalPages" @click="updateQuery({ page: page + 1 })">下一页</button>
+      </div>
+    </div>
+  </div>
+</template>

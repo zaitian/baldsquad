@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build outputs
+.nuxt/
+.output/
+dist/
+*.exe
+*.test
+
+# database & logs
+server/data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# env & editor
+.env
+.env.local
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
