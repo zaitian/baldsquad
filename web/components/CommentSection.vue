@@ -122,9 +122,9 @@ function formatTime(value: string) {
         </div>
       </template>
       <template v-else>
-        <div class="empty-state" style="padding: 20px">
-          <NuxtLink to="/login" style="color: var(--primary)">登录</NuxtLink> 后参与讨论
-        </div>
+        <StateBlock type="empty" compact icon="💬" title="登录后参与讨论">
+          <NuxtLink :to="{ path: '/login', query: { redirect: $route.fullPath } }" style="color: var(--primary)">立即登录 →</NuxtLink>
+        </StateBlock>
       </template>
     </div>
 
@@ -161,6 +161,6 @@ function formatTime(value: string) {
         </div>
       </div>
     </div>
-    <div v-else class="empty-state" style="border-top: 1px solid var(--border)">还没有评论，来发表第一条吧</div>
+    <StateBlock v-else type="empty" compact icon="💬" title="还没有评论" description="来发表第一条吧" />
   </div>
 </template>

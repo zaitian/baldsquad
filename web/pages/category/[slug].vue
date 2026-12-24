@@ -6,7 +6,7 @@ const slug = computed(() => String(route.params.slug))
 const { data: catData } = await useAsyncData('categories', () => api<any>('/categories'))
 const category = computed(() => catData.value?.items?.find((c: any) => c.slug === slug.value))
 
-const { data, error } = await useAsyncData(
+const { data, error, pending, refresh } = await useAsyncData(
   () => `category-courses-${slug.value}`,
   () => api<any>('/courses', { query: { category: slug.value, page_size: 50 } })
 )
@@ -33,14 +33,17 @@ useHead({
     </div>
 
     <div class="container section">
-      <div v-if="error" class="empty-state">分类不存在或加载失败</div>
+      <StateBlock v-if="pending" type="loading" title="正在加载分类课程…" />
+      <StateBlock v-else-if="error" type="error" title="分类不存在或加载失败" description="请稍后重试或返回全部课程">
+        <template #action>
+          <button type="button" class="btn btn-outline" @click="refresh()">重新加载</button>
+          <NuxtLink to="/courses" class="btn btn-primary">全部课程</NuxtLink>
+        </template>
+      </StateBlock>
       <div v-else-if="data?.items?.length" class="course-grid">
         <CourseCard v-for="course in data.items" :key="course.id" :course="course" />
       </div>
-      <div v-else class="empty-state">
-        <div class="icon">📭</div>
-        <div>该分类下暂无课程</div>
-      </div>
+      <StateBlock v-else type="empty" title="该分类下暂无课程" description="去看看其他分类的课程吧" />
     </div>
   </div>
 </template>

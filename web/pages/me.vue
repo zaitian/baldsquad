@@ -11,6 +11,7 @@ const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 const passwordSaving = ref(false)
 const passwordError = ref('')
 const passwordSuccess = ref('')
+const strength = computed(() => passwordStrength(passwordForm.newPassword))
 
 async function submitPassword() {
   passwordError.value = ''
@@ -21,6 +22,10 @@ async function submitPassword() {
   }
   if (passwordForm.newPassword.length < 6) {
     passwordError.value = '新密码至少需要 6 个字符'
+    return
+  }
+  if (passwordForm.newPassword === passwordForm.oldPassword) {
+    passwordError.value = '新密码不能与原密码相同'
     return
   }
   if (passwordForm.newPassword !== passwordForm.confirm) {
@@ -96,7 +101,7 @@ useHead({ title: '学习中心 - BaldSquad' })
         </button>
       </div>
 
-      <div v-if="pending" class="empty-state">加载中…</div>
+      <StateBlock v-if="pending" type="loading" title="正在加载学习数据…" />
 
       <div v-else class="panel" style="margin-top: 0">
         <template v-if="activeTab === 'progress'">
@@ -119,10 +124,9 @@ useHead({ title: '学习中心 - BaldSquad' })
               <span class="muted small">继续学习 →</span>
             </NuxtLink>
           </div>
-          <div v-else class="empty-state">
-            <div class="icon">🚀</div>
-            <div>还没有学习记录，<NuxtLink to="/courses" style="color: var(--primary)">去挑选一门课程</NuxtLink></div>
-          </div>
+          <StateBlock v-else type="empty" icon="🚀" title="还没有学习记录">
+            <NuxtLink to="/courses" style="color: var(--primary)">去挑选一门课程 →</NuxtLink>
+          </StateBlock>
         </template>
 
         <template v-else-if="activeTab === 'favorites'">
@@ -134,10 +138,7 @@ useHead({ title: '学习中心 - BaldSquad' })
             <div v-if="data?.favorites?.length" class="course-grid">
               <CourseCard v-for="course in data.favorites" :key="course.id" :course="course" />
             </div>
-            <div v-else class="empty-state">
-              <div class="icon">☆</div>
-              <div>还没有收藏课程</div>
-            </div>
+            <StateBlock v-else type="empty" icon="☆" title="还没有收藏课程" description="在课程详情页点击收藏，方便下次继续学习" />
           </div>
         </template>
 
@@ -159,10 +160,7 @@ useHead({ title: '学习中心 - BaldSquad' })
               <div class="muted small mt-2">{{ note.course_title }} · 点击进入章节编辑笔记 →</div>
             </NuxtLink>
           </div>
-          <div v-else class="empty-state">
-            <div class="icon">📝</div>
-            <div>还没有笔记，在教程页面记录你的学习心得吧</div>
-          </div>
+          <StateBlock v-else type="empty" icon="📝" title="还没有笔记" description="在教程页面记录你的学习心得吧" />
         </template>
       </div>
 
@@ -187,6 +185,14 @@ useHead({ title: '学习中心 - BaldSquad' })
             <div class="form-field">
               <label class="form-label" for="new-password">新密码</label>
               <input id="new-password" v-model="passwordForm.newPassword" class="form-input" type="password" placeholder="至少 6 个字符" autocomplete="new-password" />
+              <div v-if="passwordForm.newPassword" class="password-meter">
+                <div class="password-meter-bar">
+                  <span :style="{ width: `${Math.max(strength.score, 1) * 25}%`, background: strength.color }"></span>
+                </div>
+                <span class="password-meter-label" :style="{ color: strength.color }">
+                  {{ strength.label }} · {{ strength.hint }}
+                </span>
+              </div>
             </div>
             <div class="form-field">
               <label class="form-label" for="confirm-password">确认新密码</label>

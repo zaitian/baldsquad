@@ -50,7 +50,7 @@
 - [x] 后端：补 `go vet`；前端：补 `nuxt typecheck`（`golangci-lint` / eslint 可在后续补充）
 - [x] 编写后端核心单元测试：syncer 解析（Frontmatter/排序/题目）、runner（超时/错误输出）、auth（注册/登录/权限）
 - [x] 编写 API 集成测试：使用临时 SQLite 跑通 登录 → 章节 → 进度 → 测验 → 评论 主链路
-- [ ] 前端至少补 1 个端到端冒烟（Playwright）：首页 → 课程 → 学习页 → 运行代码 → 测验
+- [x] 前端至少补 1 个端到端冒烟（Playwright）：首页 → 课程 → 学习页 → 运行代码 → 测验
 - [x] 添加 GitHub Actions CI：`go vet`、`go test ./...`、`pnpm typecheck`、`pnpm build`
 - [x] 配置 `.env.example`，敏感配置不入库
 
@@ -61,28 +61,28 @@
 - [x] 登录接口按「IP + 账号」限流（5 次失败锁定 5 分钟）
 - [x] JWT 增加 TokenVersion：退出登录、修改密码后旧 Token 立即失效
 - [x] 后台管理写操作记录审计日志（`admin_logs` 表，记录操作人/方法/路径/IP）
-- [ ] 评论/笔记内容做基础 XSS 过滤（前端已用文本渲染，后端仍做长度与字符校验）
+- [x] 评论/笔记内容做基础 XSS 过滤（前端已用文本渲染，后端仍做长度与字符校验）
 - [x] 在线运行器加资源限制：代码长度、输出长度、超时、并发上限；公网部署前仍需容器沙箱（M4）
 - [x] 生产环境强制校验 `JWT_SECRET`、`ADMIN_PASS` 非默认值，不满足时拒绝启动
 
 **验收**：安全清单逐项通过；无法用默认密码登录生产环境；暴力登录被限流。
 
 #### 3. 部署与运维（P0）
-- [ ] 后端 Dockerfile（多阶段构建，非 root 运行）
-- [ ] 前端 Dockerfile（`node .output/server/index.mjs`）
-- [ ] `docker-compose.yml`：web + server +（可选）nginx，挂载 `server/data`、`server/content`
-- [ ] Nginx 配置：HTTPS（certbot/证书挂载）、Gzip、反向代理 `/api`、静态缓存
-- [ ] SQLite 备份脚本（每日定时 `.backup` 并保留 N 天），提供恢复演练步骤
-- [ ] 结构化日志（请求 ID、错误日志）与健康检查 `/api/health` 接入
-- [ ] 编写 `docs/DEPLOY.md`：部署、升级、回滚、备份恢复
+- [x] 后端 Dockerfile（多阶段构建，非 root 运行）
+- [x] 前端 Dockerfile（`node .output/server/index.mjs`）
+- [x] `docker-compose.yml`：web + server +（可选）nginx，挂载 `server/data`、`server/content`
+- [x] Nginx 配置：HTTPS（certbot/证书挂载）、Gzip、反向代理 `/api`、静态缓存
+- [x] SQLite 备份脚本（每日定时 `.backup` 并保留 N 天），提供恢复演练步骤
+- [x] 结构化日志（请求 ID、错误日志）与健康检查 `/api/health` 接入
+- [x] 编写 `docs/DEPLOY.md`：部署、升级、回滚、备份恢复
 
 **验收**：新机器按文档 30 分钟内完成部署；备份文件可恢复出完整站点。
 
 #### 4. 前端体验补齐（P1）
-- [ ] 移动端走查：学习页侧栏折叠为抽屉、代码块横向滚动、后台表格横向滚动
-- [ ] 统一 Loading / 空状态 / 错误提示；404 页面
-- [ ] 表单校验完善（注册邮箱格式、密码强度提示）
-- [ ] 图片封面支持（课程封面 URL 上传后展示）
+- [x] 移动端走查：学习页侧栏折叠为抽屉、代码块横向滚动、后台表格横向滚动
+- [x] 统一 Loading / 空状态 / 错误提示；404 页面
+- [x] 表单校验完善（注册邮箱格式、密码强度提示）
+- [x] 图片封面支持（课程封面 URL 上传后展示）
 
 **验收**：375px 宽度下核心页面无横向溢出；核心操作均有明确反馈。
 

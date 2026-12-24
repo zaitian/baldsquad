@@ -1,0 +1,5 @@
+# 部署脚本与 Linux 服务端配置强制使用 LF，避免在 Windows 上编辑后无法在容器/服务器中执行
+*.sh text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf
+docker-compose.yml text eol=lf

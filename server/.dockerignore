@@ -1,0 +1,10 @@
+data/
+*.db
+*.db-shm
+*.db-wal
+*.exe
+*.test
+*.log
+.env
+.env.local
+.git

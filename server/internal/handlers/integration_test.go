@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -342,6 +343,108 @@ func TestRunValidation(t *testing.T) {
 	status, _ = env.request(t, http.MethodPost, "/api/run", map[string]any{"language": "javascript", "code": "  "}, "")
 	if status != http.StatusBadRequest {
 		t.Fatalf("expected 400 for empty code, got %d", status)
+	}
+}
+
+func TestHealthCheck(t *testing.T) {
+	env := setupTestEnv(t)
+	status, resp := env.request(t, http.MethodGet, "/api/health", nil, "")
+	if status != http.StatusOK || resp["status"] != "ok" || resp["db"] != "ok" {
+		t.Fatalf("unexpected health response: %d %v", status, resp)
+	}
+}
+
+func TestRegisterRejectsInvalidEmail(t *testing.T) {
+	env := setupTestEnv(t)
+	status, resp := env.request(t, http.MethodPost, "/api/auth/register", map[string]any{
+		"username": "badmail", "email": "not-an-email", "password": "secret123",
+	}, "")
+	if status != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid email, got %d %v", status, resp)
+	}
+}
+
+func TestCommentAndNoteValidation(t *testing.T) {
+	env := setupTestEnv(t)
+	token := env.register(t, "validator", "secret123")
+	_, chapterResp := env.request(t, http.MethodGet, "/api/courses/demo/chapters/intro", nil, token)
+	chapterID := int(chapterResp["chapter"].(map[string]any)["id"].(float64))
+	path := "/api/chapters/" + itoa(chapterID)
+
+	for _, payload := range []string{
+		"<script>alert(1)</script>",
+		"<img src=x onerror=alert(1)>",
+		"javascript:alert(1)",
+	} {
+		status, resp := env.request(t, http.MethodPost, path+"/comments", map[string]any{"content": payload}, token)
+		if status != http.StatusBadRequest {
+			t.Fatalf("expected 400 for payload %q, got %d %v", payload, status, resp)
+		}
+	}
+
+	// Control characters are stripped and plain comparisons remain valid.
+	status, resp := env.request(t, http.MethodPost, path+"/comments", map[string]any{"content": "  a < b\u200b\x00  "}, token)
+	if status != http.StatusCreated {
+		t.Fatalf("expected comment to be accepted: %d %v", status, resp)
+	}
+	comment := resp["comment"].(map[string]any)
+	if comment["content"] != "a < b" {
+		t.Fatalf("expected cleaned comment content, got %q", comment["content"])
+	}
+
+	status, resp = env.request(t, http.MethodPost, path+"/note", map[string]any{"content": "<iframe src=\"https://evil\"></iframe>"}, token)
+	if status != http.StatusBadRequest {
+		t.Fatalf("expected 400 for note with iframe, got %d %v", status, resp)
+	}
+	longNote := strings.Repeat("字", 20001)
+	status, _ = env.request(t, http.MethodPost, path+"/note", map[string]any{"content": longNote}, token)
+	if status != http.StatusBadRequest {
+		t.Fatalf("expected 400 for oversized note, got %d", status)
+	}
+	// Empty note clears the saved note.
+	status, resp = env.request(t, http.MethodPost, path+"/note", map[string]any{"content": "   "}, token)
+	if status != http.StatusOK || resp["content"] != "" {
+		t.Fatalf("expected empty note to clear content: %d %v", status, resp)
+	}
+}
+
+func TestAdminCourseCoverValidation(t *testing.T) {
+	env := setupTestEnv(t)
+	status, resp := env.request(t, http.MethodPost, "/api/auth/login", map[string]any{
+		"account": "admin", "password": "admin123456",
+	}, "")
+	if status != http.StatusOK {
+		t.Fatalf("admin login failed: %d %v", status, resp)
+	}
+	adminToken := tokenOf(t, resp)
+
+	status, resp = env.request(t, http.MethodGet, "/api/admin/categories", nil, adminToken)
+	if status != http.StatusOK {
+		t.Fatalf("list categories failed: %d %v", status, resp)
+	}
+	categoryID := int(resp["items"].([]any)[0].(map[string]any)["id"].(float64))
+
+	base := map[string]any{
+		"category_id": categoryID, "title": "封面测试课程", "slug": "cover-test",
+	}
+	bad := map[string]any{}
+	for k, v := range base {
+		bad[k] = v
+	}
+	bad["cover"] = "这是一段很长的封面文字"
+	status, resp = env.request(t, http.MethodPost, "/api/admin/courses", bad, adminToken)
+	if status != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid cover, got %d %v", status, resp)
+	}
+
+	good := map[string]any{}
+	for k, v := range base {
+		good[k] = v
+	}
+	good["cover"] = "https://example.com/cover.png"
+	status, resp = env.request(t, http.MethodPost, "/api/admin/courses", good, adminToken)
+	if status != http.StatusCreated {
+		t.Fatalf("expected 201 for image url cover, got %d %v", status, resp)
 	}
 }
 

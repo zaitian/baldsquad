@@ -18,6 +18,16 @@ const state = computed(() => data.value?.state || { completed: false, favorite: 
 const rendered = computed(() => render(chapter.value?.content || ''))
 const updatingProgress = ref(false)
 const updatingFavorite = ref(false)
+const sidebarOpen = ref(false)
+
+const currentIndex = computed(() => {
+  const list = data.value?.chapters || []
+  return list.findIndex((c: any) => c.id === chapter.value?.id) + 1
+})
+
+watch(() => route.fullPath, () => {
+  sidebarOpen.value = false
+})
 
 watch(
   () => chapter.value?.id,
@@ -132,15 +142,24 @@ useHead({
 <template>
   <div>
     <div v-if="error" class="container section">
-      <div class="empty-state">
-        <div class="icon">📭</div>
-        <div>章节不存在或尚未发布</div>
-        <NuxtLink to="/courses" class="btn btn-outline mt-4">返回全部课程</NuxtLink>
-      </div>
+      <StateBlock type="error" icon="📭" title="章节不存在或尚未发布" description="该章节可能已下线，去看看其他章节吧">
+        <template #action>
+          <NuxtLink to="/courses" class="btn btn-outline">返回全部课程</NuxtLink>
+        </template>
+      </StateBlock>
     </div>
 
     <div v-else-if="data" class="container learn-wrap">
-      <aside class="learn-sidebar">
+      <div class="learn-mobile-bar">
+        <button type="button" class="btn btn-outline btn-sm" @click="sidebarOpen = true">☰ 课程目录</button>
+        <span class="muted small">第 {{ currentIndex }} / {{ data.chapters.length }} 节</span>
+      </div>
+      <div v-if="sidebarOpen" class="learn-drawer-mask" @click="sidebarOpen = false"></div>
+      <aside class="learn-sidebar" :class="{ open: sidebarOpen }">
+        <div class="drawer-head">
+          <span>课程目录</span>
+          <button type="button" class="btn btn-ghost btn-sm" aria-label="关闭课程目录" @click="sidebarOpen = false">✕</button>
+        </div>
         <div class="side-card">
           <NuxtLink :to="`/course/${course.slug}`" class="side-course-title">📚 {{ course.title }}</NuxtLink>
           <div class="chapter-nav">

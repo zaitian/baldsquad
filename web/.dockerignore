@@ -1,0 +1,10 @@
+node_modules/
+.nuxt/
+.output/
+.pnpm-store/
+test-results/
+playwright-report/
+e2e/.tmp/
+.env
+.env.local
+.git

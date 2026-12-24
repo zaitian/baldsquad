@@ -1,8 +1,9 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
@@ -10,14 +11,33 @@ import (
 	"baldsquad/server/internal/config"
 	"baldsquad/server/internal/database"
 	"baldsquad/server/internal/handlers"
+	"baldsquad/server/internal/middleware"
 	"baldsquad/server/internal/models"
 	"baldsquad/server/internal/syncer"
 )
 
+func setupLogger() {
+	level := slog.LevelInfo
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("LOG_LEVEL"))) {
+	case "debug":
+		level = slog.LevelDebug
+	case "warn", "warning":
+		level = slog.LevelWarn
+	case "error":
+		level = slog.LevelError
+	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})))
+}
+
+func fatal(msg string, args ...any) {
+	slog.Error(msg, args...)
+	os.Exit(1)
+}
+
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Request-ID")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)
@@ -28,20 +48,21 @@ func corsMiddleware() gin.HandlerFunc {
 }
 
 func main() {
+	setupLogger()
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("配置校验失败: %v", err)
+		fatal("配置校验失败", "error", err)
 	}
 	db, err := database.Open(cfg)
 	if err != nil {
-		log.Fatalf("数据库初始化失败: %v", err)
+		fatal("数据库初始化失败", "error", err)
 	}
 
 	var admin models.User
 	if err := db.Where("username = ?", cfg.AdminUser).First(&admin).Error; err != nil {
 		hash, hashErr := bcrypt.GenerateFromPassword([]byte(cfg.AdminPass), bcrypt.DefaultCost)
 		if hashErr != nil {
-			log.Fatalf("管理员密码初始化失败: %v", hashErr)
+			fatal("管理员密码初始化失败", "error", hashErr)
 		}
 		admin = models.User{
 			Username:           cfg.AdminUser,
@@ -53,22 +74,27 @@ func main() {
 			MustChangePassword: cfg.AdminPass == config.DefaultAdminPass,
 		}
 		if createErr := db.Create(&admin).Error; createErr != nil {
-			log.Fatalf("管理员账号创建失败: %v", createErr)
+			fatal("管理员账号创建失败", "error", createErr)
 		}
 		if cfg.AdminPass == config.DefaultAdminPass {
-			log.Printf("已创建管理员账号: %s / %s（当前为默认密码，请登录后立即修改）", cfg.AdminUser, cfg.AdminPass)
+			slog.Warn("已创建管理员账号（当前为默认密码，请登录后立即修改）", "username", cfg.AdminUser)
 		} else {
-			log.Printf("已创建管理员账号: %s", cfg.AdminUser)
+			slog.Info("已创建管理员账号", "username", cfg.AdminUser)
 		}
 	}
 
 	if _, statErr := os.Stat(cfg.ContentDir); statErr == nil {
 		if res, syncErr := syncer.Sync(db, cfg.ContentDir); syncErr != nil {
-			log.Printf("内容同步失败: %v", syncErr)
+			slog.Error("内容同步失败", "error", syncErr)
 		} else {
-			log.Printf("内容同步完成: 分类 %d, 课程 %d, 章节 %d, 题目 %d", res.Categories, res.Courses, res.Chapters, res.Quizzes)
+			slog.Info("内容同步完成",
+				"categories", res.Categories,
+				"courses", res.Courses,
+				"chapters", res.Chapters,
+				"quizzes", res.Quizzes,
+			)
 			for _, e := range res.Errors {
-				log.Printf("内容同步警告: %s", e)
+				slog.Warn("内容同步警告", "detail", e)
 			}
 		}
 	}
@@ -77,12 +103,12 @@ func main() {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), corsMiddleware())
+	r.Use(middleware.RequestID(), middleware.AccessLog(), middleware.Recovery(), corsMiddleware())
 	handlers.RegisterRoutes(r, db, cfg)
 
 	addr := ":" + cfg.Port
-	log.Printf("BaldSquad API 服务启动: http://localhost%s", addr)
+	slog.Info("BaldSquad API 服务启动", "addr", addr, "env", cfg.AppEnv)
 	if err := r.Run(addr); err != nil {
-		log.Fatalf("服务启动失败: %v", err)
+		fatal("服务启动失败", "error", err)
 	}
 }

@@ -30,6 +30,7 @@ function search() {
 const dialogVisible = ref(false)
 const saving = ref(false)
 const editingId = ref<number | null>(null)
+const coverPreviewFailed = ref(false)
 const form = reactive({
   category_id: 0,
   title: '',
@@ -40,6 +41,11 @@ const form = reactive({
   tags: '',
   sort: 0,
   status: 'published'
+})
+
+const isCoverUrl = computed(() => /^https?:\/\//.test(form.cover.trim()))
+watch(() => form.cover, () => {
+  coverPreviewFailed.value = false
 })
 
 function openCreate() {
@@ -77,6 +83,11 @@ function openEdit(row: any) {
 async function save() {
   if (!form.category_id || !form.title.trim() || !form.slug.trim()) {
     ElMessage.warning('请填写所属分类、课程标题和 Slug')
+    return
+  }
+  const cover = form.cover.trim()
+  if (cover && !/^https?:\/\//.test(cover) && [...cover].length > 8) {
+    ElMessage.warning('封面只能填写 emoji / 短文字，或 http(s) 图片 URL')
     return
   }
   saving.value = true
@@ -200,8 +211,13 @@ useHead({ title: '课程管理 - BaldSquad 后台' })
         <el-form-item label="课程简介">
           <el-input v-model="form.summary" type="textarea" :rows="2" />
         </el-form-item>
-        <el-form-item label="封面图标">
-          <el-input v-model="form.cover" placeholder="可填写 emoji 或图片 URL（留空使用分类图标）" />
+        <el-form-item label="封面">
+          <el-input v-model="form.cover" placeholder="emoji 或 https:// 图片地址（留空使用分类图标）" />
+          <div class="cover-preview">
+            <img v-if="isCoverUrl && !coverPreviewFailed" :src="form.cover" alt="封面预览" @error="coverPreviewFailed = true" />
+            <span v-else>{{ form.cover || '📘' }}</span>
+          </div>
+          <p class="muted small" style="margin: 4px 0 0">封面支持 emoji / 短文字或 http(s) 图片地址，加载失败时自动回退为分类图标</p>
         </el-form-item>
         <el-form-item label="难度等级">
           <el-select v-model="form.level" style="width: 100%">

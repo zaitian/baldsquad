@@ -39,8 +39,8 @@ useHead({
     </div>
 
     <div class="container section">
-      <div v-if="!q" class="empty-state">请输入关键字开始搜索</div>
-      <div v-else-if="pending" class="empty-state">搜索中…</div>
+      <StateBlock v-if="!q" type="empty" icon="🔍" title="请输入关键字开始搜索" description="支持搜索课程标题、简介与教程章节内容" />
+      <StateBlock v-else-if="pending" type="loading" title="搜索中…" />
       <template v-else-if="data">
         <p class="muted mb-4">关键字「{{ q }}」共找到 {{ data.total }} 条结果</p>
 
@@ -70,10 +70,13 @@ useHead({
           </div>
         </template>
 
-        <div v-if="data.total === 0" class="empty-state">
-          <div class="icon">🔍</div>
-          <div>没有找到与「{{ q }}」相关的内容，换个关键字试试</div>
-        </div>
+        <StateBlock
+          v-if="data.total === 0"
+          type="empty"
+          icon="🔍"
+          :title="`没有找到与「${q}」相关的内容`"
+          description="换个关键字试试，或浏览全部课程"
+        />
       </template>
     </div>
   </div>

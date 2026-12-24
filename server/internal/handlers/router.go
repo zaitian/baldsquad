@@ -1,8 +1,6 @@
 package handlers
 
 import (
-	"time"
-
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
@@ -15,9 +13,7 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api := r.Group("/api")
 	api.Use(middleware.OptionalAuth(cfg.JWTSecret, db))
 
-	api.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok", "time": time.Now()})
-	})
+	api.GET("/health", h.Health)
 
 	api.POST("/auth/register", h.Register)
 	api.POST("/auth/login", h.Login)

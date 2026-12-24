@@ -1,0 +1,67 @@
+services:
+  server:
+    build:
+      context: ./server
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    image: baldsquad-server:latest
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      PORT: 18080
+      DB_PATH: /app/data/baldsquad.db
+      CONTENT_DIR: /app/content
+      JWT_SECRET: ${JWT_SECRET:-}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASS: ${ADMIN_PASS:-}
+      RUN_TIMEOUT: ${RUN_TIMEOUT:-10}
+      RUN_CONCURRENCY: ${RUN_CONCURRENCY:-4}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./server/data:/app/data
+      - ./server/content:/app/content:ro
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-18080}:18080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  web:
+    build:
+      context: ./web
+      args:
+        API_PROXY_TARGET: http://server:18080
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    image: baldsquad-web:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      NUXT_PUBLIC_API_BASE: /api
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+
+  # 使用 `docker compose --profile nginx up -d` 启用 Nginx（HTTPS / Gzip / 反向代理）
+  nginx:
+    image: nginx:1.27-alpine
+    profiles: ["nginx"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/certbot/conf:/etc/letsencrypt:ro
+      - ./deploy/nginx/certbot/www:/var/www/certbot:ro
+    depends_on:
+      server:
+        condition: service_healthy
+      web:
+        condition: service_started

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { api } = useApi()
-const { data, error } = await useAsyncData('home', () => api<any>('/home'))
+const { data, error, pending, refresh } = await useAsyncData('home', () => api<any>('/home'))
 const keyword = ref('')
 
 function search() {
@@ -42,11 +42,16 @@ useHead({
       </div>
     </section>
 
-    <section v-if="error" class="container section">
-      <div class="empty-state">
-        <div class="icon">⚠️</div>
-        <div>数据加载失败，请确认后端服务已启动</div>
-      </div>
+    <section v-if="pending" class="container section">
+      <StateBlock type="loading" title="正在加载首页内容…" />
+    </section>
+
+    <section v-else-if="error" class="container section">
+      <StateBlock type="error" title="数据加载失败" description="请确认后端服务已启动后重试">
+        <template #action>
+          <button type="button" class="btn btn-outline" @click="refresh()">重新加载</button>
+        </template>
+      </StateBlock>
     </section>
 
     <template v-else-if="data">
@@ -84,7 +89,7 @@ useHead({
         <div v-if="data.courses.length" class="course-grid">
           <CourseCard v-for="course in data.courses" :key="course.id" :course="course" />
         </div>
-        <div v-else class="empty-state">还没有课程，请先到后台同步或创建课程</div>
+        <StateBlock v-else type="empty" title="还没有课程" description="请先到后台同步或创建课程" />
       </section>
     </template>
   </div>

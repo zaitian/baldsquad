@@ -3,7 +3,6 @@ package handlers
 import (
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -63,13 +62,9 @@ func (h *Handler) CreateComment(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	content := strings.TrimSpace(req.Content)
-	if content == "" {
-		badRequest(c, "评论内容不能为空")
-		return
-	}
-	if len([]rune(content)) > 1000 {
-		badRequest(c, "评论内容不能超过 1000 字")
+	content, msg := validatePlainText(req.Content, "评论内容", 1000, false)
+	if msg != "" {
+		badRequest(c, msg)
 		return
 	}
 	if req.ParentID != nil {

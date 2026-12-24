@@ -52,7 +52,7 @@ useHead({ title: '数据概览 - BaldSquad 后台' })
       </button>
     </div>
 
-    <div v-if="pending" class="admin-card">加载中…</div>
+    <StateBlock v-if="pending" type="loading" title="正在加载数据概览…" />
 
     <template v-else>
       <div class="stat-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 20px">

@@ -9,7 +9,7 @@ const page = computed(() => Math.max(1, Number(route.query.page) || 1))
 
 const { data: catData } = await useAsyncData('categories', () => api<any>('/categories'))
 
-const { data, pending } = await useAsyncData(
+const { data, pending, error, refresh } = await useAsyncData(
   () => `courses-${category.value}-${level.value}-${page.value}`,
   () =>
     api<any>('/courses', {
@@ -77,14 +77,16 @@ useHead({ title: '全部课程 - BaldSquad' })
         </button>
       </div>
 
-      <div v-if="pending" class="empty-state">加载中…</div>
+      <StateBlock v-if="pending" type="loading" title="正在加载课程列表…" />
+      <StateBlock v-else-if="error" type="error" title="课程加载失败" description="请稍后重试">
+        <template #action>
+          <button type="button" class="btn btn-outline" @click="refresh()">重新加载</button>
+        </template>
+      </StateBlock>
       <div v-else-if="data?.items?.length" class="course-grid">
         <CourseCard v-for="course in data.items" :key="course.id" :course="course" />
       </div>
-      <div v-else class="empty-state">
-        <div class="icon">🔍</div>
-        <div>没有找到符合条件的课程</div>
-      </div>
+      <StateBlock v-else type="empty" icon="🔍" title="没有找到符合条件的课程" description="试试切换分类或难度筛选" />
 
       <div v-if="totalPages > 1" class="pagination">
         <button :disabled="page <= 1" @click="updateQuery({ page: page - 1 })">上一页</button>

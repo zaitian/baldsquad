@@ -4,12 +4,13 @@ const { api } = useApi()
 const { user } = useAuth()
 const slug = computed(() => String(route.params.slug))
 
-const { data, error, refresh } = await useAsyncData(
+const { data, error, pending, refresh } = await useAsyncData(
   () => `course-${slug.value}`,
   () => api<any>(`/courses/${slug.value}`)
 )
 
 const course = computed(() => data.value?.course)
+const coverIsImage = computed(() => /^https?:\/\//.test(course.value?.cover || ''))
 const chapters = computed<any[]>(() => data.value?.chapters || [])
 const completedCount = computed(() => data.value?.completed_count ?? 0)
 const progressPercent = computed(() => {
@@ -45,12 +46,16 @@ useHead({
 
 <template>
   <div>
-    <div v-if="error" class="container section">
-      <div class="empty-state">
-        <div class="icon">📭</div>
-        <div>课程不存在或尚未发布</div>
-        <NuxtLink to="/courses" class="btn btn-outline mt-4">返回全部课程</NuxtLink>
-      </div>
+    <div v-if="pending" class="container section">
+      <StateBlock type="loading" title="正在加载课程…" />
+    </div>
+
+    <div v-else-if="error" class="container section">
+      <StateBlock type="error" icon="📭" title="课程不存在或尚未发布" description="该课程可能已下线，去看看其他课程吧">
+        <template #action>
+          <NuxtLink to="/courses" class="btn btn-outline">返回全部课程</NuxtLink>
+        </template>
+      </StateBlock>
     </div>
 
     <template v-else-if="course">
@@ -65,7 +70,10 @@ useHead({
           </div>
           <div class="course-banner-inner">
             <div style="display: flex; gap: 20px; align-items: center">
-              <div class="course-banner-icon">{{ course.cover?.startsWith('http') ? '📘' : course.cover || course.category.icon || '📘' }}</div>
+              <div class="course-banner-icon">
+                <img v-if="coverIsImage" :src="course.cover" :alt="course.title" class="course-banner-img" />
+                <span v-else>{{ course.cover || course.category.icon || '📘' }}</span>
+              </div>
               <div>
                 <h1 class="course-banner-title">{{ course.title }}</h1>
                 <p class="muted" style="margin: 0 0 10px">{{ course.summary }}</p>
@@ -124,7 +132,7 @@ useHead({
             <span v-else class="muted small">开始学习 →</span>
           </NuxtLink>
         </div>
-        <div v-else class="empty-state">该课程还没有章节</div>
+        <StateBlock v-else type="empty" title="该课程还没有章节" description="老师正在准备内容，敬请期待" />
       </div>
     </template>
   </div>

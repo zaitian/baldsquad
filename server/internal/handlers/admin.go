@@ -242,6 +242,9 @@ func (h *Handler) normalizeCourseReq(req *adminCourseRequest) string {
 	if !slugPattern.MatchString(req.Slug) {
 		return "Slug 只能包含小写字母、数字和短横线"
 	}
+	if msg := validateCover(req.Cover); msg != "" {
+		return msg
+	}
 	if req.Level == "" {
 		req.Level = "beginner"
 	}

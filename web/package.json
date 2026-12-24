@@ -7,6 +7,8 @@
     "build": "nuxt build",
     "preview": "nuxt preview",
     "typecheck": "nuxt typecheck",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install --with-deps chromium",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
@@ -19,6 +21,7 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^26.6.12",
     "typescript": "^5.7.3",

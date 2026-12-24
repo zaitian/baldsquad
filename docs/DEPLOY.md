@@ -1,0 +1,238 @@
+# BaldSquad 部署与运维手册
+
+> 适用版本：M1 可上线基线（Go + Gin + SQLite 后端 / Nuxt 3 SSR 前端）
+> 目标：在新机器上按本文档 30 分钟内完成部署，并具备升级、回滚、备份与恢复能力。
+
+## 1. 部署架构
+
+```
+用户浏览器
+   │  HTTPS 443 / HTTP 80（301 跳转）
+   ▼
+Nginx（可选，docker compose profile: nginx）
+   ├─ /api/**  → server:18080（Go API）
+   └─ /**      → web:3000（Nuxt SSR）
+```
+
+| 组件 | 镜像 / 构建 | 端口 | 数据挂载 |
+| --- | --- | --- | --- |
+| server | `server/Dockerfile`（多阶段 + 非 root 运行） | 18080（仅本机回环发布） | `./server/data`（SQLite）、`./server/content`（内容，只读） |
+| web | `web/Dockerfile`（`node .output/server/index.mjs`） | 3000（仅本机回环发布） | — |
+| nginx | `nginx:1.27-alpine`（`--profile nginx`） | 80 / 443 | `deploy/nginx/nginx.conf`、证书目录 |
+
+## 2. 环境变量
+
+复制 `.env.example` 为 `.env`（不要提交到仓库），生产环境至少修改以下项：
+
+| 变量 | 生产要求 | 说明 |
+| --- | --- | --- |
+| `APP_ENV` | `production` | 生产环境会强制校验密钥与管理员密码，不满足时服务拒绝启动 |
+| `JWT_SECRET` | ≥ 16 位且非默认值 | 建议 `openssl rand -hex 32` 生成 |
+| `ADMIN_USER` / `ADMIN_PASS` | 密码 ≥ 8 位且非默认值 | 仅首次建库时创建管理员；默认密码账号登录后会被要求强制改密 |
+| `PORT` | 默认 `18080` | API 监听端口 |
+| `DB_PATH` | 容器内固定 `/app/data/baldsquad.db` | SQLite 文件路径 |
+| `CONTENT_DIR` | 容器内固定 `/app/content` | Markdown 教程内容目录 |
+| `RUN_TIMEOUT` / `RUN_CONCURRENCY` | 默认 `10` / `4` | 在线运行超时（秒）与并发上限 |
+| `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error`，输出 JSON 结构化日志 |
+
+示例：
+
+```bash
+cat > .env <<'EOF'
+APP_ENV=production
+LOG_LEVEL=info
+JWT_SECRET=please-change-to-a-long-random-secret
+ADMIN_USER=admin
+ADMIN_PASS=change-this-strong-password
+RUN_TIMEOUT=10
+RUN_CONCURRENCY=4
+EOF
+chmod 600 .env
+```
+
+## 3. 快速开始（Docker Compose）
+
+前置条件：Docker 24+、Docker Compose v2、已安装 `sqlite3`（备份脚本建议）。
+
+```bash
+# 1) 准备配置
+cp .env.example .env && vim .env
+
+# 2) 构建并启动 server + web
+docker compose up -d --build
+
+# 3) 等待健康检查通过
+docker compose ps
+curl -fsS http://127.0.0.1:18080/api/health
+# {"db":"ok","status":"ok","time":"..."}
+
+# 4) 验证前端
+curl -I http://127.0.0.1:3000/
+```
+
+> 网络受限环境可在 `.env` 中覆盖构建镜像源后重新构建：
+> `GOPROXY=https://goproxy.cn,direct`、`NPM_REGISTRY=https://registry.npmmirror.com/`。
+
+- 前端：`http://127.0.0.1:3000`（管理后台 `/admin`，默认管理员为 `.env` 中的 `ADMIN_USER` / `ADMIN_PASS`）
+- API 健康检查：`GET /api/health`，数据库不可用时返回 503 且 `status=degraded`
+- 在线代码运行：默认后端镜像不包含 node / python3 / go 运行时，`GET /api/run/languages` 会返回 `available: false`。如确需在容器内运行，请参考 `server/Dockerfile` 中的注释安装运行时；**公网环境建议等待 M4 的容器沙箱方案或关闭该功能**。
+
+### 本地开发（非 Docker）
+
+```bash
+# 后端
+cd server && go run .
+
+# 前端（另开终端）
+cd web && pnpm install && pnpm dev
+```
+
+## 4. Nginx + HTTPS
+
+1. 准备证书目录（不进版本库）：
+
+```bash
+mkdir -p deploy/nginx/certbot/conf deploy/nginx/certbot/www
+```
+
+2. 首次签发证书（任选其一）：
+
+```bash
+# 方式 A：宿主机 certbot（standalone 占用 80 端口）
+sudo certbot certonly --standalone -d example.com \
+  --config-dir ./deploy/nginx/certbot/conf \
+  --work-dir ./deploy/nginx/certbot/work \
+  --logs-dir ./deploy/nginx/certbot/logs
+
+# 方式 B：使用 certbot 官方镜像
+docker run --rm -p 80:80 \
+  -v "$PWD/deploy/nginx/certbot/conf:/etc/letsencrypt" \
+  certbot/certbot certonly --standalone -d example.com \
+  --cert-name baldsquad --agree-tos -m you@example.com
+```
+
+> `deploy/nginx/nginx.conf` 中的证书路径固定为 `/etc/letsencrypt/live/baldsquad/`，
+> 请确保证书目录名为 `baldsquad`（`--cert-name baldsquad`），并把 `server_name _;` 改为你的域名。
+> 使用方式 A 时同样建议加 `--cert-name baldsquad`，并保证目录结构为 `conf/live/baldsquad/`。
+
+3. 启动带 Nginx 的组合：
+
+```bash
+docker compose --profile nginx up -d --build
+docker compose ps
+curl -I https://example.com/
+```
+
+Nginx 已内置：
+- HTTP → HTTPS 301 跳转，`/.well-known/acme-challenge/` 保留用于证书续期（webroot）；
+- Gzip 压缩（html/css/js/json/xml/svg）；
+- `/api/**` 反向代理到 `server:18080`，透传 `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Request-ID`；
+- `/_nuxt/**` 静态产物缓存 7 天（immutable）。
+
+4. 证书续期（建议 crontab）：
+
+```bash
+# 使用 webroot 续期并重载 nginx
+0 3 * * * cd /opt/baldsquad && docker run --rm -v "$PWD/deploy/nginx/certbot/conf:/etc/letsencrypt" -v "$PWD/deploy/nginx/certbot/www:/var/www/certbot" certbot/certbot renew --webroot -w /var/www/certbot --quiet && docker compose --profile nginx exec nginx nginx -s reload
+```
+
+## 5. 升级与回滚
+
+### 升级
+
+```bash
+git pull --ff-only
+
+# 1) 先备份数据库（务必执行）
+BACKUP_DIR=./backups RETENTION_DAYS=14 ./deploy/scripts/backup.sh
+
+# 2) 构建新镜像并滚动重启
+docker compose build server web
+docker compose up -d server web
+
+# 3) 验证
+docker compose ps
+curl -fsS http://127.0.0.1:18080/api/health
+curl -I http://127.0.0.1:3000/
+docker compose logs --tail=100 server
+```
+
+数据库表结构由 GORM `AutoMigrate` 在启动时自动迁移（当前版本均为向前兼容的新增表 / 新增列）。跨版本升级前请确认 `docs/ROADMAP.md` 或发布说明中是否包含破坏性变更。
+
+### 回滚
+
+```bash
+# 1) 代码回滚到上一个可用提交
+git log --oneline -5
+git checkout <上一个可用提交>
+
+# 2) 重新构建并启动
+docker compose build server web
+docker compose up -d server web
+
+# 3) 如果新版本已写入不兼容的数据，按第 7 节恢复升级前的备份
+docker compose stop server
+./deploy/scripts/backup.sh                       # 可选：保留当前现场
+cp backups/baldsquad-<升级前时间戳>.db server/data/baldsquad.db
+rm -f server/data/baldsquad.db-wal server/data/baldsquad.db-shm
+docker compose start server
+curl -fsS http://127.0.0.1:18080/api/health
+```
+
+回滚完成后用 `git checkout main` 切回主分支，修复问题后再发布。
+
+## 6. 日志与健康检查
+
+- **结构化日志**：后端输出 JSON 行日志到标准输出，字段包含 `level`、`msg`、`request_id`、`method`、`path`、`status`、`latency_ms`、`ip`，登录用户会附带 `user_id`；panic 会被捕获并记录 `panic recovered` 日志。
+- **请求链路**：服务会读取请求头 `X-Request-ID`（不存在则自动生成 8 字节十六进制 ID），并在响应头中回传；Nginx 已透传 `$request_id`，便于从访问日志定位到应用日志。
+- **查看日志**：
+
+```bash
+docker compose logs -f server        # API 访问日志 / 错误日志
+docker compose logs -f web           # Nuxt SSR 日志
+docker compose logs -f nginx         # 反向代理日志
+```
+
+- **健康检查**：`GET /api/health` 返回 `{"status":"ok","db":"ok","time":"..."}`，数据库不可用时返回 503。Docker 镜像已配置 `HEALTHCHECK`，`docker compose ps` 可直接看到健康状态。
+
+## 7. 备份与恢复
+
+### 每日备份
+
+`deploy/scripts/backup.sh` 使用 SQLite `.backup` 做一致性在线备份，备份完成后执行 `PRAGMA integrity_check`，并按保留天数清理旧文件。
+
+```bash
+# 手动执行
+DB_PATH=./server/data/baldsquad.db BACKUP_DIR=./backups RETENTION_DAYS=14 ./deploy/scripts/backup.sh
+
+# crontab：每天 03:30 备份，保留 14 天
+30 3 * * * cd /opt/baldsquad && DB_PATH="$PWD/server/data/baldsquad.db" BACKUP_DIR="$PWD/backups" RETENTION_DAYS=14 ./deploy/scripts/backup.sh >> "$PWD/backups/backup.log" 2>&1
+```
+
+- 未安装 `sqlite3` 命令时脚本会退化为文件拷贝（仍会复制 `-wal` / `-shm`），建议正式环境安装 `sqlite3` 以获得一致性备份。
+- 备份文件建议同步到异地（如对象存储、另一台服务器），防止单机磁盘损坏。
+
+### 恢复演练（建议每月一次）
+
+```bash
+# 1) 停止后端，避免写入冲突
+docker compose stop server
+
+# 2) 保留当前数据库作为现场副本
+cp server/data/baldsquad.db server/data/baldsquad.db.before-restore
+
+# 3) 恢复到目标备份
+cp backups/baldsquad-<时间戳>.db server/data/baldsquad.db
+rm -f server/data/baldsquad.db-wal server/data/baldsquad.db-shm
+
+# 4) 启动并验证
+docker compose start server
+curl -fsS http://127.0.0.1:18080/api/health
+curl -fsS http://127.0.0.1:18080/api/home | head -c 200
+```
+
+验证清单：
+1. `/api/health` 返回 `status=ok`；
+2. 首页、课程详情、章节学习页可正常打开；
+3. 管理员可登录并看到历史数据（用户、课程、章节、评论）；
+4. 恢复演练完成后清理 `*.before-restore` 临时文件。

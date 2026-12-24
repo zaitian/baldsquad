@@ -41,6 +41,10 @@ func (h *Handler) Register(c *gin.Context) {
 		badRequest(c, "密码长度需要在 6-64 个字符之间")
 		return
 	}
+	if email != "" && !validEmail(email) {
+		badRequest(c, "邮箱格式不正确")
+		return
+	}
 	var existing int64
 	h.DB.Model(&models.User{}).Where("username = ?", username).Count(&existing)
 	if existing > 0 {

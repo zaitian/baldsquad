@@ -116,8 +116,9 @@ func (h *Handler) SaveNote(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	if len(req.Content) > 20000 {
-		badRequest(c, "笔记内容不能超过 20000 字")
+	content, msg := validatePlainText(req.Content, "笔记内容", 20000, true)
+	if msg != "" {
+		badRequest(c, msg)
 		return
 	}
 	var chapter models.Chapter
@@ -128,7 +129,7 @@ func (h *Handler) SaveNote(c *gin.Context) {
 	var note models.Note
 	err = h.DB.Where("user_id = ? AND chapter_id = ?", user.ID, chapter.ID).First(&note).Error
 	if isNotFound(err) {
-		note = models.Note{UserID: user.ID, ChapterID: chapter.ID, Content: req.Content}
+		note = models.Note{UserID: user.ID, ChapterID: chapter.ID, Content: content}
 		if err := h.DB.Create(&note).Error; err != nil {
 			fail(c, http.StatusInternalServerError, "保存笔记失败")
 			return
@@ -137,12 +138,12 @@ func (h *Handler) SaveNote(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "保存笔记失败")
 		return
 	} else {
-		if err := h.DB.Model(&note).Updates(map[string]any{"content": req.Content, "updated_at": time.Now()}).Error; err != nil {
+		if err := h.DB.Model(&note).Updates(map[string]any{"content": content, "updated_at": time.Now()}).Error; err != nil {
 			fail(c, http.StatusInternalServerError, "保存笔记失败")
 			return
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"content": req.Content, "updated_at": time.Now()})
+	c.JSON(http.StatusOK, gin.H{"content": content, "updated_at": time.Now()})
 }
 
 func (h *Handler) MyLearning(c *gin.Context) {

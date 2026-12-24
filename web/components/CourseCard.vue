@@ -20,6 +20,7 @@ const levelText: Record<string, string> = {
 }
 
 const coverIsImage = computed(() => !!props.course.cover && /^https?:\/\//.test(props.course.cover))
+const imageFailed = ref(false)
 const coverEmoji = computed(() => {
   if (props.course.cover && !coverIsImage.value) return props.course.cover
   return props.course.category?.icon || '📘'
@@ -29,7 +30,14 @@ const coverEmoji = computed(() => {
 <template>
   <NuxtLink :to="`/course/${course.slug}`" class="course-card">
     <div class="course-cover">
-      <img v-if="coverIsImage" :src="course.cover" :alt="course.title" style="width: 100%; height: 100%; object-fit: cover" />
+      <img
+        v-if="coverIsImage && !imageFailed"
+        :src="course.cover"
+        :alt="course.title"
+        class="course-cover-img"
+        loading="lazy"
+        @error="imageFailed = true"
+      />
       <span v-else>{{ coverEmoji }}</span>
     </div>
     <div class="course-body">

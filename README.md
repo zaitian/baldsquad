@@ -39,12 +39,13 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 ```
 BaldSquad/
 ├─ server/                     # Go 后端
-│  ├─ main.go                  # 入口：初始化数据库、同步内容、启动 HTTP 服务
+│  ├─ main.go                  # 入口：初始化日志、数据库、同步内容、启动 HTTP 服务
+│  ├─ Dockerfile               # 多阶段构建，非 root 运行
 │  ├─ internal/
 │  │  ├─ config/               # 环境变量配置
 │  │  ├─ database/             # SQLite / GORM 初始化与迁移
 │  │  ├─ models/               # 数据模型（用户、分类、课程、章节、题目、进度…）
-│  │  ├─ middleware/           # JWT 认证与权限中间件
+│  │  ├─ middleware/           # JWT 认证、请求 ID、结构化日志、审计中间件
 │  │  ├─ handlers/             # 路由与业务处理（前台 / 后台 API）
 │  │  ├─ runner/               # 在线代码运行器
 │  │  └─ syncer/               # Markdown 内容同步
@@ -55,11 +56,19 @@ BaldSquad/
 │  └─ data/                    # SQLite 数据库文件（自动生成，已 gitignore）
 ├─ web/                        # Nuxt 3 前端
 │  ├─ pages/                   # 前台页面 + admin/ 后台页面
-│  ├─ components/              # QuizPanel、CommentSection、NotePanel、CourseCard
-│  ├─ composables/             # useApi / useAuth / useMarkdown
-│  ├─ layouts/                 # 前台默认布局、后台布局
+│  ├─ components/              # QuizPanel、CommentSection、NotePanel、CourseCard、StateBlock
+│  ├─ composables/             # useApi / useAuth / useMarkdown / useValidation
+│  ├─ layouts/                 # 前台默认布局（含移动端菜单）、后台布局
 │  ├─ middleware/              # 登录校验、管理员校验
-│  └─ assets/css/main.css      # 全站样式
+│  ├─ e2e/                     # Playwright 端到端冒烟
+│  ├─ error.vue                # 统一错误 / 404 页面
+│  ├─ Dockerfile               # Nuxt 生产镜像
+│  └─ assets/css/main.css      # 全站样式（含移动端适配）
+├─ deploy/
+│  ├─ nginx/nginx.conf         # Nginx 反向代理 + HTTPS + Gzip
+│  └─ scripts/backup.sh        # SQLite 定时备份脚本
+├─ docker-compose.yml          # server + web +（可选）nginx
+├─ docs/DEPLOY.md              # 部署、升级、回滚、备份恢复手册
 ├─ README.md
 └─ .gitignore
 ```
@@ -91,6 +100,7 @@ go run .
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `APP_ENV` | `development` | 运行环境；设为 `production` 时会强制校验密钥与管理密码 |
+| `LOG_LEVEL` | `info` | 日志级别：`debug` / `info` / `warn` / `error`，后端输出 JSON 结构化日志 |
 | `PORT` | `18080` | API 服务端口 |
 | `DB_PATH` | `data/baldsquad.db` | SQLite 数据库路径 |
 | `JWT_SECRET` | `baldsquad-dev-secret-change-me` | JWT 签名密钥（生产环境必须设置为 ≥16 位且非默认值） |
@@ -124,6 +134,20 @@ cd web
 pnpm build
 node .output/server/index.mjs         # 默认 3000 端口，可通过 PORT 指定
 ```
+
+### 4. Docker 一键部署（推荐）
+
+```bash
+cp .env.example .env                  # 生产环境修改 APP_ENV=production 及密钥、管理员密码
+docker compose up -d --build          # 启动 server + web
+docker compose --profile nginx up -d  # 可选：启用 Nginx（HTTPS / Gzip / 反向代理）
+```
+
+- 健康检查：`GET /api/health`（数据库不可用时返回 503）
+- 结构化日志：后端输出 JSON 日志，含 `request_id` / `status` / `latency_ms` 等字段
+- 备份脚本：`deploy/scripts/backup.sh`（SQLite `.backup` + 完整性校验 + 保留天数清理）
+
+完整部署、Nginx + HTTPS（certbot）、升级、回滚、备份恢复演练见 [docs/DEPLOY.md](./docs/DEPLOY.md)。
 
 ## ✍️ 编写教程内容
 
@@ -193,6 +217,7 @@ console.log("Hello, BaldSquad!");
 
 | 分类 | 接口 |
 | --- | --- |
+| 健康检查 | `GET /health`（返回服务与数据库状态） |
 | 认证 | `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`POST /auth/password`、`GET /auth/me` |
 | 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=` |
 | 学习 | `POST /chapters/:id/progress`、`POST /courses/:id/favorite`、`GET/POST /chapters/:id/note`、`GET /me/learning` |
@@ -213,9 +238,14 @@ go test ./...
 cd web
 pnpm typecheck
 pnpm build
+
+# 前端：端到端冒烟（自动启动后端 + 前端；首次需安装浏览器）
+cd web
+pnpm e2e:install
+pnpm e2e
 ```
 
-仓库已配置 GitHub Actions（[.github/workflows/ci.yml](./.github/workflows/ci.yml)），在 push / pull request 时自动执行以上检查。
+仓库已配置 GitHub Actions（[.github/workflows/ci.yml](./.github/workflows/ci.yml)），在 push / pull request 时自动执行以上检查（含 Playwright 端到端冒烟）。
 
 ## ⚠️ 安全提示
 
@@ -223,3 +253,5 @@ pnpm build
 - 生产环境请设置 `APP_ENV=production`，并通过环境变量修改 `JWT_SECRET` 与 `ADMIN_PASS`，同时为管理后台配置 HTTPS；配置不满足要求时服务会拒绝启动。
 - 登录接口已按「IP + 账号」限制失败次数（5 次失败锁定 5 分钟）；退出登录或修改密码会使旧 Token 立即失效（基于 TokenVersion）。
 - 后台写操作会记录到 `admin_logs` 表，便于审计。
+- 评论 / 笔记在后端会做长度、控制字符与危险 HTML 标签校验（前端仍以纯文本渲染）；注册邮箱会校验格式。
+- 后端日志默认输出 JSON 并透传 `X-Request-ID` 请求头，便于与 Nginx 访问日志串联排查。

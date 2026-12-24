@@ -11,10 +11,20 @@ dist/
 
 # database & logs
 server/data/
+backups/
 *.db
 *.db-shm
 *.db-wal
 *.log
+
+# deployment secrets & certificates
+deploy/nginx/certbot/
+.env.production
+
+# e2e artifacts
+web/test-results/
+web/playwright-report/
+web/e2e/.tmp/
 
 # env & editor
 .env
