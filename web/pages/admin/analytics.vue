@@ -26,7 +26,7 @@ async function reload() {
 }
 
 const totals = computed(() => data.value?.totals || {})
-const search = computed(() => contentData.value?.search || { no_result_keywords: [] })
+const search = computed(() => contentData.value?.search || { no_result_keywords: [], top_keywords: [] })
 
 function formatDuration(secondsRaw: number) {
   const seconds = Number(secondsRaw || 0)
@@ -226,7 +226,7 @@ useHead({ title: '运营报表 - BaldSquad 后台' })
         </el-table>
       </div>
 
-      <div class="admin-card">
+      <div class="admin-card" style="margin-bottom: 20px">
         <div class="admin-toolbar">
           <div>
             <h3 style="margin: 0; font-size: 15px">🔍 搜索无结果词</h3>
@@ -240,6 +240,24 @@ useHead({ title: '运营报表 - BaldSquad 后台' })
           </button>
         </div>
         <el-table :data="search.no_result_keywords || []" style="width: 100%" empty-text="暂无无结果搜索词">
+          <el-table-column prop="keyword" label="搜索关键词" min-width="240" />
+          <el-table-column prop="count" label="搜索次数" width="120" />
+        </el-table>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-toolbar">
+          <div>
+            <h3 style="margin: 0; font-size: 15px">🔥 热门搜索词</h3>
+            <p class="muted small" style="margin: 2px 0 0">
+              近 {{ search.days || days }} 天搜索次数最多的关键词（前台搜索页也会展示前 8 个）
+            </p>
+          </div>
+          <button class="btn btn-outline btn-sm" :disabled="exporting === 'hot_search'" @click="exportCsv('hot_search')">
+            导出热门搜索词 CSV
+          </button>
+        </div>
+        <el-table :data="search.top_keywords || []" style="width: 100%" empty-text="暂无搜索数据">
           <el-table-column prop="keyword" label="搜索关键词" min-width="240" />
           <el-table-column prop="count" label="搜索次数" width="120" />
         </el-table>

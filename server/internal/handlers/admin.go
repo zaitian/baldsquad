@@ -682,6 +682,7 @@ func (h *Handler) AdminListComments(c *gin.Context) {
 }
 
 func (h *Handler) AdminUpdateCommentStatus(c *gin.Context) {
+	operator := currentUser(c)
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		badRequest(c, "评论 ID 不正确")
@@ -697,9 +698,47 @@ func (h *Handler) AdminUpdateCommentStatus(c *gin.Context) {
 		badRequest(c, "状态不正确")
 		return
 	}
-	if err := h.DB.Model(&models.Comment{}).Where("id = ?", id).Update("status", req.Status).Error; err != nil {
+	var comment models.Comment
+	if err := h.DB.First(&comment, id).Error; err != nil {
+		fail(c, http.StatusNotFound, "评论不存在")
+		return
+	}
+	previousStatus := comment.Status
+	if err := h.DB.Model(&comment).Update("status", req.Status).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "更新评论状态失败")
 		return
+	}
+	if previousStatus != req.Status {
+		// Notify the author about the moderation decision (audit notification).
+		actorID := uint(0)
+		actorName := "管理员"
+		if operator != nil {
+			actorID = operator.ID
+			actorName = operator.Username
+		}
+		title := "评论已被管理员隐藏"
+		content := "你的评论因不符合社区规范已被管理员隐藏：" + commentExcerpt(comment.Content)
+		if req.Status == "visible" {
+			title = "评论已恢复展示"
+			content = "你的评论已恢复展示：" + commentExcerpt(comment.Content)
+		}
+		chapterID := comment.ChapterID
+		commentID := comment.ID
+		var actorPtr *uint
+		if actorID != 0 {
+			actorPtr = &actorID
+		}
+		h.createNotification(notificationInput{
+			UserID:    comment.UserID,
+			Type:      notificationTypeAudit,
+			ActorID:   actorPtr,
+			ActorName: actorName,
+			CommentID: &commentID,
+			ChapterID: &chapterID,
+			Title:     title,
+			Content:   content,
+			Link:      h.commentLink(comment.ChapterID, comment.ID),
+		})
 	}
 	c.JSON(http.StatusOK, gin.H{"status": req.Status})
 }
@@ -710,11 +749,12 @@ func (h *Handler) AdminDeleteComment(c *gin.Context) {
 		badRequest(c, "评论 ID 不正确")
 		return
 	}
-	if err := h.DB.Where("id = ? OR parent_id = ?", id, id).Delete(&models.Comment{}).Error; err != nil {
+	ids := collectCommentSubtreeIDs(h.DB, uint(id))
+	if err := h.deleteComments(ids); err != nil {
 		fail(c, http.StatusInternalServerError, "删除评论失败")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
+	c.JSON(http.StatusOK, gin.H{"deleted": true, "deleted_count": len(ids)})
 }
 
 // ---------- Users ----------

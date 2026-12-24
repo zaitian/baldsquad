@@ -115,14 +115,35 @@ type Note struct {
 }
 
 type Comment struct {
-	ID        uint      `gorm:"primaryKey"`
-	UserID    uint      `gorm:"not null;index"`
-	User      User      `gorm:"foreignKey:UserID" json:"user"`
-	ChapterID uint      `gorm:"not null;index"`
-	ParentID  *uint     `json:"parent_id"`
-	Content   string    `gorm:"type:text;not null" json:"content"`
-	Status    string    `gorm:"size:16;default:visible" json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	ID              uint      `gorm:"primaryKey"`
+	UserID          uint      `gorm:"not null;index"`
+	User            User      `gorm:"foreignKey:UserID" json:"user"`
+	ChapterID       uint      `gorm:"not null;index"`
+	ParentID        *uint     `json:"parent_id"`
+	ReplyToUserID   *uint     `json:"reply_to_user_id"`
+	ReplyToUsername string    `gorm:"size:64" json:"reply_to_username"`
+	Content         string    `gorm:"type:text;not null" json:"content"`
+	Status          string    `gorm:"size:16;default:visible" json:"status"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+// Notification is an in-site message delivered to a user, e.g. when someone
+// replies to their comment or an administrator hides a comment.
+// Type values: reply | mention | audit.
+type Notification struct {
+	ID        uint       `gorm:"primaryKey" json:"id"`
+	UserID    uint       `gorm:"not null;index:idx_notification_user" json:"-"`
+	Type      string     `gorm:"size:32;index" json:"type"`
+	ActorID   *uint      `json:"actor_id"`
+	ActorName string     `gorm:"size:64" json:"actor_name"`
+	CommentID *uint      `json:"comment_id"`
+	ChapterID *uint      `json:"chapter_id"`
+	CourseID  *uint      `json:"course_id"`
+	Title     string     `gorm:"size:200" json:"title"`
+	Content   string     `gorm:"size:500" json:"content"`
+	Link      string     `gorm:"size:255" json:"link"`
+	ReadAt    *time.Time `json:"read_at"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 type QuizAttempt struct {

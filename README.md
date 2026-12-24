@@ -15,20 +15,21 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 - 学习路径：按路径（如「前端工程师入门」「Go 后端工程师入门」）连续学习多门课程，展示路径进度与下一步推荐，学习页标注本章在路径中的位置
 - 学习增强：错题本（答错自动收集、支持重做与移除）、学习日历与连续学习天数打卡、笔记搜索 / 按课程分组 / 导出 Markdown、章节完成后推荐相关课程
 - 学习记录：标记章节完成、收藏课程、记录个人笔记
-- 搜索：按关键字搜索课程与章节内容（带摘要）
-- 评论问答：登录后发表评论、回复、删除自己的评论
-- 个人中心：学习进度、收藏、笔记、错题本、学习打卡、测验统计
+- 搜索：基于 SQLite FTS5 的中文全文检索，支持关键字高亮、按课程 / 章节类型与分类 / 难度筛选，展示搜索耗时与热门搜索词
+- 评论问答：楼中楼多级回复、@回复与 @ 提及提醒、评论者头像（表情或上传图片）、删除自己的评论
+- 消息通知：站内消息中心，接收回复提醒、@ 提及与管理员审核通知，支持已读 / 全部已读 / 删除与未读角标
+- 个人中心：头像设置、学习进度、收藏、笔记、错题本、学习打卡、测验统计
 
 **管理后台（`/admin`）**
 - 数据概览：用户 / 课程 / 章节 / 评论 / 运行次数 / 测验等统计与热门课程，同步后展示内容校验报告
-- 运营报表：页面 PV/UV、学习页停留、代码运行次数、测验完成率趋势，课程完成率、章节流失点、搜索无结果词，并支持导出 CSV
+- 运营报表：页面 PV/UV、学习页停留、代码运行次数、测验完成率趋势，课程完成率、章节流失点、搜索无结果词与热门搜索词，并支持导出 CSV
 - 分类管理、课程管理、章节管理（Markdown 编辑器 + 实时预览 + 目录）
 - 内容生产：图片粘贴 / 拖拽上传、章节 `草稿 / 审核中 / 已发布` 流转、历史版本查看与一键回滚
 - 内容导入导出：单课程导出 zip、导入 Markdown 压缩包并输出校验报告
 - 学习路径管理：路径增删改、路径内课程排序编排
 - 列表筛选（分类、状态、关键字）与批量发布 / 草稿 / 删除
 - 随堂练习题目管理（题干、选项、正确答案、解析）
-- 评论管理（隐藏 / 显示 / 删除）
+- 评论管理（隐藏 / 显示 / 删除，隐藏与恢复会发送站内审核通知）
 - 用户管理（角色调整、禁用 / 启用）
 - 一键同步 `server/content` 下的 Markdown 教程内容
 
@@ -36,7 +37,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 
 | 模块 | 技术 |
 | --- | --- |
-| 后端 API | Go、Gin、GORM、SQLite、JWT、bcrypt |
+| 后端 API | Go、Gin、GORM、SQLite（FTS5 全文检索）、JWT、bcrypt |
 | 代码运行器 | 本地子进程隔离（临时目录 + 超时控制），支持 JS / Python / Go |
 | 前端 | Nuxt 3（SSR）、Vue 3、Element Plus（后台）、markdown-it、highlight.js |
 | 内容管理 | Markdown 文件 + YAML Frontmatter 同步入库，也支持后台在线编辑 |
@@ -119,6 +120,8 @@ go run .
 | `ADMIN_USER` / `ADMIN_PASS` | `admin` / `admin123456` | 初始管理员账号（仅首次创建时生效；生产环境密码须 ≥8 位且非默认值） |
 | `RUN_TIMEOUT` | `10` | 代码运行超时时间（秒） |
 | `RUN_CONCURRENCY` | `4` | 同时运行的代码任务上限，超出返回 429 |
+| `SENSITIVE_WORD_FILE` | `config/sensitive_words.txt` | 评论敏感词词库文件（每行一个词，`#` 注释，文件不存在时仅用内置词库） |
+| `SENSITIVE_WORDS` | 空 | 额外评论敏感词（逗号分隔），与内置词库、词库文件合并生效 |
 
 ### 2. 启动前端
 
@@ -230,17 +233,18 @@ console.log("Hello, BaldSquad!");
 | --- | --- |
 | 健康检查 | `GET /health`（返回服务与数据库状态） |
 | 认证 | `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`POST /auth/password`、`GET /auth/me` |
-| 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=` |
+| 内容（公开） | `GET /home`、`GET /categories`、`GET /courses`、`GET /courses/:slug`、`GET /courses/:slug/chapters/:chapterSlug`、`GET /search?q=&type=&category=&level=`、`GET /search/hot` |
 | 学习 | `POST /chapters/:id/progress`、`POST /courses/:id/favorite`、`GET/POST /chapters/:id/note`、`GET /me/learning` |
+| 头像与消息（需登录） | `PUT /me/avatar`、`POST /me/avatar/upload`、`GET /me/notifications`、`GET /me/notifications/unread-count`、`POST /me/notifications/:id/read`、`POST /me/notifications/read-all`、`DELETE /me/notifications/:id` |
 | 学习路径（公开） | `GET /paths`、`GET /paths/:slug`（首次启动自动创建「前端工程师入门」「Go 后端工程师入门」示例路径） |
 | 学习增强（需登录） | `GET /me/wrong-questions`、`DELETE /me/wrong-questions/:id`、`GET /me/notes?keyword=`、`GET /me/notes/export`、`GET /me/calendar?days=70` |
 | 测验 | `POST /quizzes/submit` |
-| 评论 | `GET/POST /chapters/:id/comments`、`DELETE /comments/:id` |
+| 评论 | `GET/POST /chapters/:id/comments`（支持楼中楼与 `@用户名` 提及）、`DELETE /comments/:id`（级联删除回复） |
 | 代码运行 | `GET /run/languages`、`POST /run` |
 | 后台（需管理员） | `/admin/stats`、`/admin/categories`、`/admin/courses`、`/admin/chapters/:id`、`/admin/chapters/:id/quizzes`、`/admin/comments`、`/admin/users`、`/admin/sync-content` |
 | 内容生产（需管理员） | `POST /admin/uploads`、`GET /uploads/:name`、`GET /admin/chapters/:id/versions`、`POST /admin/chapters/:id/versions/:vid/restore`、`GET /admin/courses/:id/export`、`POST /admin/import-content`、`POST /admin/batch/courses`、`POST /admin/batch/chapters` |
 | 访问埋点（公开） | `POST /analytics/pageview`、`POST /analytics/dwell`、`POST /analytics/quiz-start`（搜索、测验提交、代码运行由对应接口自动记录） |
-| 运营报表（需管理员） | `GET /admin/analytics/overview?days=7`、`GET /admin/analytics/content?days=30`、`GET /admin/analytics/export?type=overview\|courses\|dropoff\|search&days=7` |
+| 运营报表（需管理员） | `GET /admin/analytics/overview?days=7`、`GET /admin/analytics/content?days=30`、`GET /admin/analytics/export?type=overview\|courses\|dropoff\|search\|hot_search&days=7` |
 | 学习路径管理（需管理员） | `GET/POST /admin/paths`、`GET/PUT/DELETE /admin/paths/:id`、`PUT /admin/paths/:id/courses` |
 
 ## 🧪 测试与 CI

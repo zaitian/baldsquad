@@ -4,21 +4,74 @@ const router = useRouter()
 const { api } = useApi()
 
 const q = computed(() => String(route.query.q || '').trim())
+const type = computed(() => {
+  const value = String(route.query.type || 'all')
+  return ['all', 'course', 'chapter'].includes(value) ? value : 'all'
+})
+const category = computed(() => String(route.query.category || '').trim())
+const level = computed(() => {
+  const value = String(route.query.level || '')
+  return ['beginner', 'intermediate', 'advanced'].includes(value) ? value : ''
+})
 const input = ref(q.value)
 
 watch(q, (value) => {
   input.value = value
 })
 
+const levelOptions = [
+  { value: 'beginner', label: '入门' },
+  { value: 'intermediate', label: '进阶' },
+  { value: 'advanced', label: '高级' }
+]
+const typeOptions = [
+  { value: 'all', label: '全部' },
+  { value: 'course', label: '课程' },
+  { value: 'chapter', label: '章节' }
+]
+
+function levelLabel(value: string) {
+  return levelOptions.find((item) => item.value === value)?.label || value
+}
+
+const { data: categories } = await useAsyncData('search-categories', () => api<any>('/categories'))
+const { data: hot } = await useAsyncData('search-hot', () => api<any>('/search/hot'))
+
 const { data, pending } = await useAsyncData(
-  () => `search-${q.value}`,
-  () => api<any>('/search', { query: { q: q.value } })
+  () => `search-${q.value}-${type.value}-${category.value}-${level.value}`,
+  () =>
+    api<any>('/search', {
+      query: {
+        q: q.value || undefined,
+        type: type.value !== 'all' ? type.value : undefined,
+        category: category.value || undefined,
+        level: level.value || undefined
+      }
+    })
 )
+
+const hotKeywords = computed(() => hot.value?.items || [])
 
 function search() {
   const value = input.value.trim()
   if (!value) return
   router.push({ path: '/search', query: { q: value } })
+}
+
+function searchKeyword(keyword: string) {
+  router.push({ path: '/search', query: { q: keyword } })
+}
+
+function applyFilters(next: { type?: string; category?: string; level?: string }) {
+  const nextType = next.type ?? type.value
+  const nextCategory = next.category ?? category.value
+  const nextLevel = next.level ?? level.value
+  const query: Record<string, string> = {}
+  if (q.value) query.q = q.value
+  if (nextType !== 'all') query.type = nextType
+  if (nextCategory) query.category = nextCategory
+  if (nextLevel) query.level = nextLevel
+  router.push({ path: '/search', query })
 }
 
 useHead({
@@ -39,44 +92,100 @@ useHead({
     </div>
 
     <div class="container section">
-      <StateBlock v-if="!q" type="empty" icon="🔍" title="请输入关键字开始搜索" description="支持搜索课程标题、简介与教程章节内容" />
-      <StateBlock v-else-if="pending" type="loading" title="搜索中…" />
-      <template v-else-if="data">
-        <p class="muted mb-4">关键字「{{ q }}」共找到 {{ data.total }} 条结果</p>
-
-        <template v-if="data.courses.length">
-          <h2 class="section-title mb-4">相关课程</h2>
-          <div class="course-grid" style="margin-bottom: 32px">
-            <CourseCard v-for="course in data.courses" :key="course.id" :course="course" />
+      <template v-if="!q">
+        <div v-if="hotKeywords.length" class="hot-keywords">
+          <h2 class="section-title mb-4">🔥 热门搜索</h2>
+          <div class="hot-keywords-list">
+            <button v-for="item in hotKeywords" :key="item.keyword" class="hot-keyword-chip" @click="searchKeyword(item.keyword)">
+              {{ item.keyword }}
+            </button>
           </div>
-        </template>
+        </div>
+        <StateBlock type="empty" icon="🔍" title="请输入关键字开始搜索" description="支持搜索课程标题、简介与教程章节内容" />
+      </template>
 
-        <template v-if="data.chapters.length">
-          <h2 class="section-title mb-4">相关章节</h2>
-          <div class="chapter-list">
-            <NuxtLink
-              v-for="ch in data.chapters"
-              :key="ch.id"
-              class="chapter-row"
-              :to="`/learn/${ch.course_slug}/${ch.slug}`"
+      <template v-else>
+        <div class="search-filters">
+          <div class="search-filter-group">
+            <button
+              v-for="option in typeOptions"
+              :key="option.value"
+              class="filter-chip"
+              :class="{ active: type === option.value }"
+              @click="applyFilters({ type: option.value })"
             >
-              <span class="chapter-index">📄</span>
-              <div class="chapter-row-main">
-                <div class="chapter-row-title">{{ ch.title }}</div>
-                <div class="chapter-row-summary">{{ ch.snippet }}</div>
-              </div>
-              <span class="tag">{{ ch.course_title }}</span>
-            </NuxtLink>
+              {{ option.label }}
+            </button>
           </div>
-        </template>
+          <div class="search-filter-selects">
+            <select class="form-input search-select" :value="category" aria-label="按分类筛选" @change="applyFilters({ category: ($event.target as HTMLSelectElement).value })">
+              <option value="">全部分类</option>
+              <option v-for="item in categories?.items || []" :key="item.slug" :value="item.slug">{{ item.name }}</option>
+            </select>
+            <select class="form-input search-select" :value="level" aria-label="按难度筛选" @change="applyFilters({ level: ($event.target as HTMLSelectElement).value })">
+              <option value="">全部难度</option>
+              <option v-for="option in levelOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </div>
+        </div>
 
-        <StateBlock
-          v-if="data.total === 0"
-          type="empty"
-          icon="🔍"
-          :title="`没有找到与「${q}」相关的内容`"
-          description="换个关键字试试，或浏览全部课程"
-        />
+        <StateBlock v-if="pending" type="loading" title="搜索中…" />
+        <template v-else-if="data">
+          <p class="muted mb-4 search-meta">
+            关键字「{{ q }}」共找到 {{ data.total }} 条结果
+            <span class="muted small">· 耗时 {{ data.took_ms }} ms</span>
+          </p>
+
+          <template v-if="data.courses.length">
+            <h2 class="section-title mb-4">相关课程</h2>
+            <div class="search-course-grid" style="margin-bottom: 32px">
+              <NuxtLink v-for="course in data.courses" :key="course.id" :to="`/course/${course.slug}`" class="search-course-card">
+                <div class="search-course-title" v-html="course.title_highlight || course.title"></div>
+                <div class="search-course-summary" v-html="course.summary_highlight || course.summary"></div>
+                <div class="search-course-meta">
+                  <span class="tag">{{ course.category?.name }}</span>
+                  <span class="tag">{{ levelLabel(course.level) }}</span>
+                  <span class="muted small">{{ course.chapter_count }} 章</span>
+                </div>
+              </NuxtLink>
+            </div>
+          </template>
+
+          <template v-if="data.chapters.length">
+            <h2 class="section-title mb-4">相关章节</h2>
+            <div class="chapter-list">
+              <NuxtLink
+                v-for="ch in data.chapters"
+                :key="ch.id"
+                class="chapter-row search-chapter-row"
+                :to="`/learn/${ch.course_slug}/${ch.slug}`"
+              >
+                <span class="chapter-index">📄</span>
+                <div class="chapter-row-main">
+                  <div class="chapter-row-title" v-html="ch.title_highlight || ch.title"></div>
+                  <div class="chapter-row-summary" v-html="ch.snippet_highlight || ch.snippet"></div>
+                </div>
+                <span class="tag">{{ ch.course_title }}</span>
+              </NuxtLink>
+            </div>
+          </template>
+
+          <template v-if="data.total === 0">
+            <StateBlock
+              type="empty"
+              icon="🔍"
+              :title="`没有找到与「${q}」相关的内容`"
+              description="换个关键字试试，或试试下面的热门搜索"
+            />
+            <div v-if="hotKeywords.length" class="hot-keywords hot-keywords-empty">
+              <div class="hot-keywords-list">
+                <button v-for="item in hotKeywords" :key="item.keyword" class="hot-keyword-chip" @click="searchKeyword(item.keyword)">
+                  {{ item.keyword }}
+                </button>
+              </div>
+            </div>
+          </template>
+        </template>
       </template>
     </div>
   </div>

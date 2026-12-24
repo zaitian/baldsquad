@@ -35,6 +35,7 @@ Nginx（可选，docker compose profile: nginx）
 | `UPLOAD_DIR` | 默认 `uploads`（容器内 `/app/uploads`） | 后台图片上传目录，需持久化并纳入备份 |
 | `UPLOAD_MAX_MB` | 默认 `5` | 单张图片大小上限（MB），支持 JPG / PNG / GIF / WebP |
 | `RUN_TIMEOUT` / `RUN_CONCURRENCY` | 默认 `10` / `4` | 在线运行超时（秒）与并发上限 |
+| `SENSITIVE_WORD_FILE` / `SENSITIVE_WORDS` | 默认 `config/sensitive_words.txt` / 空 | 评论敏感词词库文件（每行一个词，`#` 注释）与额外敏感词（逗号分隔），与内置词库合并生效 |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error`，输出 JSON 结构化日志 |
 
 示例：

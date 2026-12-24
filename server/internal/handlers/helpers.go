@@ -21,6 +21,7 @@ type Handler struct {
 	Cfg        *config.Config
 	loginGuard *middleware.LoginGuard
 	runSem     chan struct{}
+	sensitive  *sensitiveFilter
 }
 
 func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
@@ -33,6 +34,7 @@ func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
 		Cfg:        cfg,
 		loginGuard: middleware.NewLoginGuard(5, 5*time.Minute),
 		runSem:     make(chan struct{}, concurrency),
+		sensitive:  newSensitiveFilter(cfg),
 	}
 }
 

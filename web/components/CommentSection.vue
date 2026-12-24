@@ -10,6 +10,7 @@ interface CommentItem {
   id: number
   content: string
   parent_id: number | null
+  reply_to_username?: string
   created_at: string
   user: CommentUser
 }
@@ -21,21 +22,39 @@ const props = defineProps<{
 
 const emit = defineEmits<{ refresh: [] }>()
 const { api } = useApi()
-const { user, isAdmin } = useAuth()
+const { user } = useAuth()
 
 const content = ref('')
 const replyTo = ref<CommentItem | null>(null)
 const submitting = ref(false)
 const error = ref('')
 
-const topLevel = computed(() => props.comments.filter((c) => !c.parent_id))
-const repliesOf = (id: number) => props.comments.filter((c) => c.parent_id === id)
+// Replies may nest arbitrarily deep; orphaned replies (parent hidden or removed)
+// are promoted to top level so they stay visible.
+const childrenMap = computed(() => {
+  const ids = new Set(props.comments.map((c) => c.id))
+  const map = new Map<number, CommentItem[]>()
+  for (const comment of props.comments) {
+    const parentKey = comment.parent_id && ids.has(comment.parent_id) ? comment.parent_id : 0
+    const list = map.get(parentKey) || []
+    list.push(comment)
+    map.set(parentKey, list)
+  }
+  return map
+})
 
-function startReply(c: CommentItem) {
-  replyTo.value = c
+const topLevel = computed(() => childrenMap.value.get(0) || [])
+
+function startReply(comment: CommentItem) {
+  replyTo.value = comment
   error.value = ''
+  const prefix = `@${comment.user.username} `
+  if (!content.value.includes(prefix)) {
+    content.value = prefix + content.value.trim()
+  }
   nextTick(() => {
-    document.getElementById('comment-input')?.focus()
+    const input = document.getElementById('comment-input') as HTMLTextAreaElement | null
+    input?.focus()
   })
 }
 
@@ -66,25 +85,15 @@ async function submit() {
   }
 }
 
-async function remove(c: CommentItem) {
-  if (!window.confirm('确定删除这条评论吗？')) return
+async function remove(comment: CommentItem) {
+  if (!window.confirm('确定删除这条评论吗？其下的回复也会一并删除。')) return
   try {
-    await api(`/comments/${c.id}`, { method: 'DELETE' })
+    await api(`/comments/${comment.id}`, { method: 'DELETE' })
+    if (replyTo.value?.id === comment.id) replyTo.value = null
     emit('refresh')
   } catch (err) {
     window.alert(getErrorMessage(err, '删除评论失败'))
   }
-}
-
-function canDelete(c: CommentItem) {
-  return !!user.value && (user.value.id === c.user.id || isAdmin.value)
-}
-
-function formatTime(value: string) {
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return value
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 </script>
 
@@ -98,14 +107,14 @@ function formatTime(value: string) {
     <div class="panel-body">
       <template v-if="user">
         <div class="comment-form">
-          <span class="user-avatar">{{ user.username.slice(0, 1).toUpperCase() }}</span>
+          <UserAvatar :user="user" />
           <div style="flex: 1">
             <textarea
               id="comment-input"
               v-model="content"
               class="editor-textarea"
               style="min-height: 76px"
-              :placeholder="replyTo ? `回复 @${replyTo.user.username}：` : '写下你的想法或问题…'"
+              :placeholder="replyTo ? `回复 @${replyTo.user.username}：` : '写下你的想法或问题…（输入 @用户名 可提醒对方）'"
             ></textarea>
             <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 12px">
               <span v-if="error" class="form-error" style="margin: 0">{{ error }}</span>
@@ -128,38 +137,16 @@ function formatTime(value: string) {
       </template>
     </div>
 
-    <div v-if="topLevel.length" class="panel-body" style="border-top: 1px solid var(--border); padding-top: 8px">
-      <div v-for="comment in topLevel" :key="comment.id" class="comment-item">
-        <span class="user-avatar">{{ comment.user.username.slice(0, 1).toUpperCase() }}</span>
-        <div class="comment-main">
-          <div class="comment-head">
-            <span class="comment-author">{{ comment.user.username }}</span>
-            <span v-if="comment.user.role === 'admin'" class="tag" style="background: #dbeafe; color: #1d4ed8">管理员</span>
-            <span class="comment-time">{{ formatTime(comment.created_at) }}</span>
-          </div>
-          <div class="comment-content">{{ comment.content }}</div>
-          <div class="comment-actions">
-            <button v-if="user" @click="startReply(comment)">回复</button>
-            <button v-if="canDelete(comment)" @click="remove(comment)">删除</button>
-          </div>
-
-          <div v-for="reply in repliesOf(comment.id)" :key="reply.id" class="comment-reply comment-item" style="padding-bottom: 8px">
-            <span class="user-avatar" style="width: 26px; height: 26px; font-size: 12px">{{ reply.user.username.slice(0, 1).toUpperCase() }}</span>
-            <div class="comment-main">
-              <div class="comment-head">
-                <span class="comment-author">{{ reply.user.username }}</span>
-                <span v-if="reply.user.role === 'admin'" class="tag" style="background: #dbeafe; color: #1d4ed8">管理员</span>
-                <span class="comment-time">{{ formatTime(reply.created_at) }}</span>
-              </div>
-              <div class="comment-content">{{ reply.content }}</div>
-              <div class="comment-actions">
-                <button v-if="user" @click="startReply(comment)">回复</button>
-                <button v-if="canDelete(reply)" @click="remove(reply)">删除</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div v-if="topLevel.length" class="panel-body comment-list" style="border-top: 1px solid var(--border); padding-top: 8px">
+      <CommentNode
+        v-for="comment in topLevel"
+        :key="comment.id"
+        :comment="comment"
+        :children-map="childrenMap"
+        :depth="0"
+        @reply="startReply"
+        @remove="remove"
+      />
     </div>
     <StateBlock v-else type="empty" compact icon="💬" title="还没有评论" description="来发表第一条吧" />
   </div>

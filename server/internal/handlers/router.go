@@ -27,6 +27,7 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/courses/:slug", h.GetCourse)
 	api.GET("/courses/:slug/chapters/:chapterSlug", h.GetChapter)
 	api.GET("/search", h.Search)
+	api.GET("/search/hot", h.HotSearches)
 	api.GET("/paths", h.ListPaths)
 	api.GET("/paths/:slug", h.GetPath)
 
@@ -46,6 +47,13 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	api.GET("/me/notes", middleware.RequireAuth(), h.MyNotes)
 	api.GET("/me/notes/export", middleware.RequireAuth(), h.ExportNotes)
 	api.GET("/me/calendar", middleware.RequireAuth(), h.MyCalendar)
+	api.GET("/me/notifications", middleware.RequireAuth(), h.ListNotifications)
+	api.GET("/me/notifications/unread-count", middleware.RequireAuth(), h.UnreadNotificationCount)
+	api.POST("/me/notifications/read-all", middleware.RequireAuth(), h.ReadAllNotifications)
+	api.POST("/me/notifications/:id/read", middleware.RequireAuth(), h.ReadNotification)
+	api.DELETE("/me/notifications/:id", middleware.RequireAuth(), h.DeleteNotification)
+	api.PUT("/me/avatar", middleware.RequireAuth(), h.UpdateAvatar)
+	api.POST("/me/avatar/upload", middleware.RequireAuth(), h.UploadAvatar)
 	api.GET("/uploads/:name", h.ServeUpload)
 
 	api.POST("/analytics/pageview", h.TrackPageView)

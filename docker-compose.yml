@@ -18,6 +18,8 @@ services:
       ADMIN_PASS: ${ADMIN_PASS:-}
       RUN_TIMEOUT: ${RUN_TIMEOUT:-10}
       RUN_CONCURRENCY: ${RUN_CONCURRENCY:-4}
+      SENSITIVE_WORD_FILE: ${SENSITIVE_WORD_FILE:-}
+      SENSITIVE_WORDS: ${SENSITIVE_WORDS:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - ./server/data:/app/data

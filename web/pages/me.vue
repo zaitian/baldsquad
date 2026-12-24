@@ -8,6 +8,47 @@ const { user, changePassword } = useAuth()
 const activeTab = ref<'progress' | 'favorites' | 'notes' | 'wrong'>('progress')
 const wrongOverride = ref<number | null>(null)
 
+const avatarSaving = ref(false)
+const avatarError = ref('')
+const avatarSuccess = ref('')
+const avatarPresets = ['🐱', '🐶', '🦊', '🐼', '🐯', '🐸', '🦉', '🚀']
+
+async function setAvatar(avatar: string) {
+  avatarError.value = ''
+  avatarSuccess.value = ''
+  avatarSaving.value = true
+  try {
+    const res = await api<any>('/me/avatar', { method: 'PUT', body: { avatar } })
+    if (res?.user) user.value = res.user
+    avatarSuccess.value = avatar ? '头像已更新' : '头像已移除'
+  } catch (err) {
+    avatarError.value = getErrorMessage(err, '更新头像失败')
+  } finally {
+    avatarSaving.value = false
+  }
+}
+
+async function uploadAvatar(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  avatarError.value = ''
+  avatarSuccess.value = ''
+  avatarSaving.value = true
+  try {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await api<any>('/me/avatar/upload', { method: 'POST', body: form })
+    if (res?.user) user.value = res.user
+    avatarSuccess.value = '头像已更新'
+  } catch (err) {
+    avatarError.value = getErrorMessage(err, '上传头像失败')
+  } finally {
+    avatarSaving.value = false
+    input.value = ''
+  }
+}
+
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 const passwordSaving = ref(false)
 const passwordError = ref('')
@@ -74,6 +115,44 @@ useHead({ title: '学习中心 - BaldSquad' })
     </div>
 
     <div class="container section">
+      <div class="panel profile-panel">
+        <div class="panel-body profile-body">
+          <div class="profile-avatar">
+            <UserAvatar :user="user" size="lg" />
+            <div>
+              <div class="profile-name">{{ user?.username }}</div>
+              <div class="muted small">选择表情或上传图片作为头像，会显示在评论与导航中</div>
+            </div>
+          </div>
+          <div class="profile-avatar-actions">
+            <div class="avatar-presets">
+              <button
+                v-for="emoji in avatarPresets"
+                :key="emoji"
+                type="button"
+                class="avatar-preset"
+                :class="{ active: user?.avatar === emoji }"
+                :disabled="avatarSaving"
+                @click="setAvatar(emoji)"
+              >
+                {{ emoji }}
+              </button>
+            </div>
+            <div class="avatar-buttons">
+              <label class="btn btn-outline btn-sm avatar-upload-btn">
+                {{ avatarSaving ? '处理中…' : '上传头像图片' }}
+                <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden @change="uploadAvatar" />
+              </label>
+              <button v-if="user?.avatar" type="button" class="btn btn-ghost btn-sm" :disabled="avatarSaving" @click="setAvatar('')">
+                移除头像
+              </button>
+            </div>
+            <div v-if="avatarError" class="form-error">{{ avatarError }}</div>
+            <div v-else-if="avatarSuccess" class="small" style="color: var(--success)">{{ avatarSuccess }}</div>
+          </div>
+        </div>
+      </div>
+
       <div class="stat-grid mb-4" style="margin-bottom: 24px">
         <div class="stat-card">
           <div class="value">{{ data?.stats?.completed || 0 }}</div>

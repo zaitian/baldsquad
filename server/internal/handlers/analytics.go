@@ -339,11 +339,12 @@ type searchKeywordRow struct {
 }
 
 type searchReport struct {
-	Days               int                 `json:"days"`
-	TotalSearches      int64               `json:"total_searches"`
-	ZeroResultSearches int64               `json:"zero_result_searches"`
-	ZeroResultRate     float64             `json:"zero_result_rate"`
-	NoResultKeywords   []searchKeywordRow  `json:"no_result_keywords"`
+	Days               int                `json:"days"`
+	TotalSearches      int64              `json:"total_searches"`
+	ZeroResultSearches int64              `json:"zero_result_searches"`
+	ZeroResultRate     float64            `json:"zero_result_rate"`
+	NoResultKeywords   []searchKeywordRow `json:"no_result_keywords"`
+	TopKeywords        []searchKeywordRow `json:"top_keywords"`
 }
 
 func (h *Handler) buildContentReport(searchDays int) ([]courseCompletionRow, []dropoffRow, searchReport) {
@@ -450,7 +451,11 @@ func (h *Handler) buildContentReport(searchDays int) ([]courseCompletionRow, []d
 	now := time.Now()
 	today := eventDate(now)
 	startDate := eventDate(now.AddDate(0, 0, -(searchDays - 1)))
-	report := searchReport{Days: searchDays, NoResultKeywords: make([]searchKeywordRow, 0)}
+	report := searchReport{
+		Days:             searchDays,
+		NoResultKeywords: make([]searchKeywordRow, 0),
+		TopKeywords:      make([]searchKeywordRow, 0),
+	}
 	h.DB.Model(&models.AnalyticsEvent{}).
 		Where("type = ? AND date >= ? AND date <= ?", eventSearch, startDate, today).
 		Count(&report.TotalSearches)
@@ -464,6 +469,10 @@ func (h *Handler) buildContentReport(searchDays int) ([]courseCompletionRow, []d
 		Select("meta AS keyword, COUNT(*) AS count").
 		Where("type = ? AND value = ? AND date >= ? AND date <= ?", eventSearch, 0, startDate, today).
 		Group("meta").Order("count DESC, meta ASC").Limit(20).Scan(&report.NoResultKeywords)
+	h.DB.Model(&models.AnalyticsEvent{}).
+		Select("meta AS keyword, COUNT(*) AS count").
+		Where("type = ? AND meta <> '' AND date >= ? AND date <= ?", eventSearch, startDate, today).
+		Group("meta").Order("count DESC, meta ASC").Limit(20).Scan(&report.TopKeywords)
 	return courseRows, dropoffs, report
 }
 
@@ -549,6 +558,12 @@ func (h *Handler) AdminAnalyticsExport(c *gin.Context) {
 		_, _, search := h.buildContentReport(days)
 		_ = w.Write([]string{"keyword", "count"})
 		for _, row := range search.NoResultKeywords {
+			_ = w.Write([]string{row.Keyword, strconv.FormatInt(row.Count, 10)})
+		}
+	case "hot_search":
+		_, _, search := h.buildContentReport(days)
+		_ = w.Write([]string{"keyword", "count"})
+		for _, row := range search.TopKeywords {
 			_ = w.Write([]string{row.Keyword, strconv.FormatInt(row.Count, 10)})
 		}
 	default:

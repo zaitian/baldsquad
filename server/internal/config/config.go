@@ -24,6 +24,10 @@ type Config struct {
 	AdminPass      string
 	RunTimeout     time.Duration
 	RunConcurrency int
+	// SensitiveWordFile is an optional file with one comment sensitive word per line.
+	SensitiveWordFile string
+	// ExtraSensitiveWords holds additional sensitive words separated by commas or newlines.
+	ExtraSensitiveWords string
 }
 
 func env(key, fallback string) string {
@@ -54,6 +58,9 @@ func Load() (*Config, error) {
 		AdminPass:      env("ADMIN_PASS", DefaultAdminPass),
 		RunTimeout:     time.Duration(envInt("RUN_TIMEOUT", 10)) * time.Second,
 		RunConcurrency: envInt("RUN_CONCURRENCY", 4),
+
+		SensitiveWordFile:   env("SENSITIVE_WORD_FILE", "config/sensitive_words.txt"),
+		ExtraSensitiveWords: env("SENSITIVE_WORDS", ""),
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
