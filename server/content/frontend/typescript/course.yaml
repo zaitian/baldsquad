@@ -1,0 +1,8 @@
+title: TypeScript 入门
+summary: 在 JavaScript 基础上引入静态类型系统，学习基础类型、接口、泛型与工程配置，写出更可靠的代码。
+level: beginner
+tags:
+  - TypeScript
+  - 前端
+  - 类型系统
+sort: 5

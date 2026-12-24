@@ -47,7 +47,7 @@ var knownCodeLangs = map[string]bool{
 	"c": true, "cpp": true, "c++": true, "csharp": true, "cs": true, "php": true,
 	"ruby": true, "rb": true, "swift": true, "rust": true, "rs": true, "dart": true,
 	"bash": true, "sh": true, "shell": true, "zsh": true, "powershell": true, "ps1": true,
-	"dockerfile": true, "docker": true, "makefile": true, "nginx": true, "xml": true,
+	"dockerfile": true, "docker": true, "makefile": true, "nginx": true, "xml": true, "lua": true,
 	"http": true, "graphql": true, "diff": true, "text": true, "plaintext": true, "txt": true,
 }
 

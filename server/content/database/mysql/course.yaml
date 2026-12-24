@@ -1,0 +1,8 @@
+title: MySQL 基础
+summary: 从建库建表到查询、索引与事务，系统掌握最常用的关系型数据库 MySQL 的核心知识。
+level: beginner
+tags:
+  - MySQL
+  - SQL
+  - 数据库
+sort: 2

@@ -1,0 +1,8 @@
+title: Redis 入门
+summary: 学习 Redis 的五大数据类型、过期与缓存策略、持久化机制，并通过计数器、排行榜与分布式锁实战巩固。
+level: beginner
+tags:
+  - Redis
+  - 缓存
+  - 数据库
+sort: 3

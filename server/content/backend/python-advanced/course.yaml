@@ -1,0 +1,8 @@
+title: Python 进阶
+summary: 在掌握基础语法之后，深入学习推导式、生成器、装饰器、面向对象进阶、异步编程与工程化工具。
+level: intermediate
+tags:
+  - Python
+  - 后端
+  - 进阶
+sort: 4

@@ -55,7 +55,8 @@ BaldSquad/
 │  ├─ content/                 # 教程内容（Markdown）
 │  │  ├─ frontend/             # 分类 → 课程 → 章节
 │  │  ├─ backend/
-│  │  └─ database/
+│  │  ├─ database/
+│  │  └─ tools/
 │  └─ data/                    # SQLite 数据库文件（自动生成，已 gitignore）
 ├─ web/                        # Nuxt 3 前端
 │  ├─ pages/                   # 前台页面 + admin/ 后台页面
@@ -71,6 +72,7 @@ BaldSquad/
 │  ├─ nginx/nginx.conf         # Nginx 反向代理 + HTTPS + Gzip
 │  └─ scripts/backup.sh        # SQLite 定时备份脚本
 ├─ docker-compose.yml          # server + web +（可选）nginx
+├─ docs/CONTENT_GUIDE.md       # 内容编写规范（目录、frontmatter、代码块、题目）
 ├─ docs/DEPLOY.md              # 部署、升级、回滚、备份恢复手册
 ├─ README.md
 └─ .gitignore
@@ -94,7 +96,7 @@ go run .
 首次启动会自动完成：
 1. 创建 SQLite 数据库 `server/data/baldsquad.db`
 2. 创建管理员账号：**`admin` / `admin123456`**（使用默认密码时登录后需尽快在「学习中心 → 账号安全」修改密码）
-3. 同步 `server/content` 下的示例教程（3 个分类、5 门课程、22 个章节、23 道题目）
+3. 同步 `server/content` 下的示例教程（4 个分类、16 门课程、77 个章节、133 道题目）
 
 默认监听 `http://localhost:18080`（`8080` 可能与本机其他服务冲突，可通过 `PORT` 修改）。
 
@@ -156,7 +158,7 @@ docker compose --profile nginx up -d  # 可选：启用 Nginx（HTTPS / Gzip / �
 
 ## ✍️ 编写教程内容
 
-在 `server/content/<分类 slug>/<课程 slug>/` 下按如下结构组织：
+在 `server/content/<分类 slug>/<课程 slug>/` 下按如下结构组织（完整规范、frontmatter 校验规则与发布前自检清单见 [docs/CONTENT_GUIDE.md](./docs/CONTENT_GUIDE.md)）：
 
 ```
 content/

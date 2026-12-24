@@ -109,6 +109,41 @@ order: 1
 	}
 }
 
+func TestRepositoryContentValid(t *testing.T) {
+	contentDir := filepath.Join("..", "..", "content")
+	if _, err := os.Stat(contentDir); err != nil {
+		t.Skipf("repository content directory not found: %v", err)
+	}
+	dir := t.TempDir()
+	cfg := &config.Config{DBPath: filepath.Join(dir, "content.db")}
+	db, err := database.Open(cfg)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	res, err := syncer.Sync(db, contentDir)
+	if err != nil {
+		t.Fatalf("sync repository content: %v", err)
+	}
+	if len(res.Issues) != 0 {
+		t.Fatalf("repository content should pass validation without issues, got: %+v", res.Issues)
+	}
+	if res.Courses < 10 {
+		t.Fatalf("expected at least 10 courses, got %d", res.Courses)
+	}
+	if res.Chapters < 50 {
+		t.Fatalf("expected at least 50 chapters, got %d", res.Chapters)
+	}
+	if res.Quizzes < res.Chapters {
+		t.Fatalf("every chapter should have at least one quiz: chapters=%d quizzes=%d", res.Chapters, res.Quizzes)
+	}
+}
+
 func TestSyncValidationReport(t *testing.T) {
 	dir := t.TempDir()
 	contentDir := filepath.Join(dir, "content")

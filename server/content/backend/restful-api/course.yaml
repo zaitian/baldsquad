@@ -1,0 +1,9 @@
+title: RESTful API 设计
+summary: 学习 REST 风格的核心原则：资源建模、URL 与方法设计、状态码、认证鉴权、版本管理与接口文档。
+level: intermediate
+tags:
+  - API
+  - REST
+  - 后端
+  - 架构
+sort: 5
