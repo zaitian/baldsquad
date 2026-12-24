@@ -10,7 +10,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 - 首页：课程分类、推荐课程、学习数据统计
 - 分类 / 课程列表：按分类、难度筛选与分页
 - 教程学习页：章节目录、Markdown 渲染、代码高亮、本页目录、上一篇 / 下一篇
-- 在线运行代码：JavaScript、Python、Go 代码块可直接在浏览器中运行
+- 在线运行代码：JavaScript、Python、Go、Java、C、C++、PHP、Ruby 代码块可在浏览器中运行（按服务器可用运行时 / 沙箱镜像自动启用），带运行队列与并发限流
 - 随堂测验：选择题作答、自动判分、答案解析，展示作答次数与历史最佳成绩、最近答题记录
 - 学习路径：按路径（如「前端工程师入门」「Go 后端工程师入门」）连续学习多门课程，展示路径进度与下一步推荐，学习页标注本章在路径中的位置
 - 学习增强：错题本（答错自动收集、支持重做与移除）、学习日历与连续学习天数打卡、笔记搜索 / 按课程分组 / 导出 Markdown、章节完成后推荐相关课程
@@ -23,6 +23,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 **管理后台（`/admin`）**
 - 数据概览：用户 / 课程 / 章节 / 评论 / 运行次数 / 测验等统计与热门课程，同步后展示内容校验报告
 - 运营报表：页面 PV/UV、学习页停留、代码运行次数、测验完成率趋势，课程完成率、章节流失点、搜索无结果词与热门搜索词，并支持导出 CSV
+- 代码运行：运行记录（语言、状态、用户、代码与输出、耗时、运行器）、各语言与每日运行统计，支持按语言 / 状态 / 代码关键字筛选
 - 分类管理、课程管理、章节管理（Markdown 编辑器 + 实时预览 + 目录）
 - 内容生产：图片粘贴 / 拖拽上传、章节 `草稿 / 审核中 / 已发布` 流转、历史版本查看与一键回滚
 - 内容导入导出：单课程导出 zip、导入 Markdown 压缩包并输出校验报告
@@ -38,7 +39,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 | 模块 | 技术 |
 | --- | --- |
 | 后端 API | Go、Gin、GORM、SQLite（FTS5 全文检索）、JWT、bcrypt |
-| 代码运行器 | 本地子进程隔离（临时目录 + 超时控制），支持 JS / Python / Go |
+| 代码运行器 | 可切换：本地子进程（临时目录 + 超时）或 Docker 沙箱（只读文件系统、禁网、CPU / 内存 / 进程数限制、超时强杀），支持 JS / Python / Go / Java / C / C++ / PHP / Ruby |
 | 前端 | Nuxt 3（SSR）、Vue 3、Element Plus（后台）、markdown-it、highlight.js |
 | 内容管理 | Markdown 文件 + YAML Frontmatter 同步入库，也支持后台在线编辑 |
 
@@ -89,7 +90,7 @@ BaldSquad/
 
 - Go 1.25+（首次使用依赖时 Go 工具链会自动下载所需版本）
 - Node.js 18+、pnpm 9+
-- 可选：Node.js、Python、Go 运行环境（用于「在线运行代码」功能，缺失的语言会自动禁用）
+- 可选：Node.js、Python、Go、Java、GCC/G++、PHP、Ruby 运行环境（用于「在线运行代码」本地模式，缺失的语言会自动禁用）；生产环境推荐使用 Docker 沙箱模式（见「Docker 一键部署」与 [docs/DEPLOY.md](./docs/DEPLOY.md)）
 
 ### 1. 启动后端
 
@@ -118,8 +119,14 @@ go run .
 | `UPLOAD_DIR` | `uploads` | 后台图片上传目录（通过 `/api/uploads/:name` 访问） |
 | `UPLOAD_MAX_MB` | `5` | 单张上传图片大小上限（MB），支持 JPG / PNG / GIF / WebP |
 | `ADMIN_USER` / `ADMIN_PASS` | `admin` / `admin123456` | 初始管理员账号（仅首次创建时生效；生产环境密码须 ≥8 位且非默认值） |
-| `RUN_TIMEOUT` | `10` | 代码运行超时时间（秒） |
-| `RUN_CONCURRENCY` | `4` | 同时运行的代码任务上限，超出返回 429 |
+| `RUN_TIMEOUT` | `10` | 代码运行超时时间（秒），Docker 编译型语言建议适当提高 |
+| `RUN_CONCURRENCY` | `4` | 同时运行的代码任务上限 |
+| `RUN_QUEUE_SIZE` | `16` | 运行任务等待队列长度，队列满时立即返回 429 |
+| `RUN_QUEUE_TIMEOUT` | `10` | 任务排队等待上限（秒），超时返回 429 |
+| `RUNNER_MODE` | `local` | 运行器模式：`local` 本地子进程 / `docker` Docker 沙箱 |
+| `RUNNER_MEMORY_MB` / `RUNNER_CPUS` / `RUNNER_PIDS_LIMIT` | `128` / `0.5` / `64` | Docker 沙箱资源限制（内存 MB、CPU 核数、进程数上限；Go 至少 256MB，Java 至少 512MB） |
+| `RUNNER_NETWORK` | `none` | Docker 沙箱网络模式，默认 `none` 禁用网络 |
+| `RUNNER_IMAGE_PREFIX` | `baldsquad-runner-` | 每语言沙箱镜像前缀（镜像名 `<前缀><语言>:latest`） |
 | `SENSITIVE_WORD_FILE` | `config/sensitive_words.txt` | 评论敏感词词库文件（每行一个词，`#` 注释，文件不存在时仅用内置词库） |
 | `SENSITIVE_WORDS` | 空 | 额外评论敏感词（逗号分隔），与内置词库、词库文件合并生效 |
 
@@ -156,6 +163,17 @@ cp .env.example .env                  # 生产环境修改 APP_ENV=production �
 docker compose up -d --build          # 启动 server + web
 docker compose --profile nginx up -d  # 可选：启用 Nginx（HTTPS / Gzip / 反向代理）
 ```
+
+**启用 Docker 沙箱运行代码（公网推荐）**：
+
+```bash
+bash deploy/runner/build.sh                                           # 构建每语言沙箱镜像（可传语言名只构建部分）
+docker compose -f docker-compose.yml -f docker-compose.docker-runner.yml up -d --build
+```
+
+- 沙箱容器默认参数：只读根文件系统、临时 `tmpfs`、`--network none`、`--cap-drop ALL`、`--security-opt no-new-privileges`、内存 / CPU / 进程数限制、超时强杀并清理容器
+- 源码通过 stdin 传入容器，不在宿主机挂载任何目录；Go 镜像内置预热的只读编译缓存，编译型语言也可在秒级完成
+- 启用 `docker-compose.docker-runner.yml` 会挂载 `/var/run/docker.sock`（等价于宿主机 root 权限），请仅在需要沙箱的服务器上启用，并配合非 root 账号与独立主机
 
 - 健康检查：`GET /api/health`（数据库不可用时返回 503）
 - 结构化日志：后端输出 JSON 日志，含 `request_id` / `status` / `latency_ms` 等字段
@@ -221,7 +239,7 @@ console.log("Hello, BaldSquad!");
 ```
 ````
 
-**在线运行代码**：在代码块语言后加上 `run` 即可在教程页显示「运行」按钮，例如 `js run`、`python run`、`go run`。
+**在线运行代码**：在代码块语言后加上 `run` 即可在教程页显示「运行」按钮，例如 `js run`、`python run`、`go run`；支持的可运行语言标记为 `js` / `javascript` / `py` / `python` / `go` / `golang` / `java` / `c` / `cpp` / `c++` / `php` / `ruby` / `rb`。
 
 修改内容后，重启后端会自动同步，也可以在后台「数据概览 → 同步 Markdown 内容」或调用 `POST /api/admin/sync-content` 手动同步。同步规则：按分类 / 课程 / 章节 slug 进行更新，不存在的文件对应的章节会被移除，后台手动创建的课程与章节不受影响。
 
@@ -240,7 +258,8 @@ console.log("Hello, BaldSquad!");
 | 学习增强（需登录） | `GET /me/wrong-questions`、`DELETE /me/wrong-questions/:id`、`GET /me/notes?keyword=`、`GET /me/notes/export`、`GET /me/calendar?days=70` |
 | 测验 | `POST /quizzes/submit` |
 | 评论 | `GET/POST /chapters/:id/comments`（支持楼中楼与 `@用户名` 提及）、`DELETE /comments/:id`（级联删除回复） |
-| 代码运行 | `GET /run/languages`、`POST /run` |
+| 代码运行 | `GET /run/languages`（返回语言目录、可用性与当前运行器）、`POST /run` |
+| 运行记录（需管理员） | `GET /admin/runs?page=&language=&status=&keyword=`、`GET /admin/runs/stats?days=7` |
 | 后台（需管理员） | `/admin/stats`、`/admin/categories`、`/admin/courses`、`/admin/chapters/:id`、`/admin/chapters/:id/quizzes`、`/admin/comments`、`/admin/users`、`/admin/sync-content` |
 | 内容生产（需管理员） | `POST /admin/uploads`、`GET /uploads/:name`、`GET /admin/chapters/:id/versions`、`POST /admin/chapters/:id/versions/:vid/restore`、`GET /admin/courses/:id/export`、`POST /admin/import-content`、`POST /admin/batch/courses`、`POST /admin/batch/chapters` |
 | 访问埋点（公开） | `POST /analytics/pageview`、`POST /analytics/dwell`、`POST /analytics/quiz-start`（搜索、测验提交、代码运行由对应接口自动记录） |
@@ -270,7 +289,7 @@ pnpm e2e
 
 ## ⚠️ 安全提示
 
-- 在线代码运行器当前通过**本地子进程 + 临时目录 + 超时限制**实现，适合学习与内网演示。正式对外部署时，请将 `runner` 替换为 Docker / 容器沙箱（如 gVisor、Firecracker、Judge0）并限制 CPU、内存、网络与文件系统权限。
+- 在线代码运行器默认使用**本地子进程 + 临时目录 + 超时限制**，适合本地开发与内网演示；公网部署请切换到 Docker 沙箱模式（`RUNNER_MODE=docker`，见「Docker 一键部署」），沙箱已默认只读文件系统、禁网、丢弃全部 capability 并限制 CPU / 内存 / 进程数。更高隔离等级可进一步替换为 gVisor / Firecracker / Judge0。
 - 生产环境请设置 `APP_ENV=production`，并通过环境变量修改 `JWT_SECRET` 与 `ADMIN_PASS`，同时为管理后台配置 HTTPS；配置不满足要求时服务会拒绝启动。
 - 登录接口已按「IP + 账号」限制失败次数（5 次失败锁定 5 分钟）；退出登录或修改密码会使旧 Token 立即失效（基于 TokenVersion）。
 - 后台写操作会记录到 `admin_logs` 表，便于审计。

@@ -338,7 +338,7 @@ func TestLoginRateLimit(t *testing.T) {
 
 func TestRunValidation(t *testing.T) {
 	env := setupTestEnv(t)
-	status, _ := env.request(t, http.MethodPost, "/api/run", map[string]any{"language": "ruby", "code": "puts 1"}, "")
+	status, _ := env.request(t, http.MethodPost, "/api/run", map[string]any{"language": "cobol", "code": "DISPLAY 1"}, "")
 	if status != http.StatusBadRequest {
 		t.Fatalf("expected 400 for unsupported language, got %d", status)
 	}

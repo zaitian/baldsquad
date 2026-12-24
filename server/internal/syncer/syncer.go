@@ -53,6 +53,7 @@ var knownCodeLangs = map[string]bool{
 
 var runnableCodeLangs = map[string]bool{
 	"js": true, "javascript": true, "py": true, "python": true, "go": true, "golang": true,
+	"java": true, "c": true, "cpp": true, "c++": true, "php": true, "ruby": true, "rb": true,
 }
 
 // validateCodeBlocks reports fenced code blocks with unknown languages or unsupported run markers.

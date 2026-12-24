@@ -1,0 +1,4 @@
+ARG BASE_IMAGE=eclipse-temurin:21-jdk-alpine
+FROM ${BASE_IMAGE}
+ENV HOME=/tmp
+USER 65534:65534

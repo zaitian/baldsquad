@@ -158,13 +158,14 @@ type QuizAttempt struct {
 type RunRecord struct {
 	ID         uint      `gorm:"primaryKey"`
 	UserID     *uint     `gorm:"index"`
-	Language   string    `gorm:"size:32"`
+	Language   string    `gorm:"size:32;index"`
+	Runner     string    `gorm:"size:16"`
 	Code       string    `gorm:"type:text"`
 	Stdout     string    `gorm:"type:text"`
 	Stderr     string    `gorm:"type:text"`
-	Status     string    `gorm:"size:16"`
+	Status     string    `gorm:"size:16;index"`
 	DurationMS int64
-	CreatedAt  time.Time
+	CreatedAt  time.Time `gorm:"index"`
 }
 
 // AnalyticsEvent stores lightweight behavioral events used by the operations reports.

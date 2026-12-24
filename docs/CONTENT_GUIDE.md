@@ -134,8 +134,9 @@ console.log("Hello, BaldSquad!");
 ```
 ````
 
-- 目前支持在线运行的标记只有：`js` / `javascript` / `py` / `python` / `go` / `golang`；其他语言添加 `run` 会产生警告
-- 代码示例保持简短、可直接运行，避免依赖外部网络或文件；输出使用 `console.log` / `print` / `fmt.Println`
+- 目前支持在线运行的标记：`js` / `javascript` / `py` / `python` / `go` / `golang` / `java` / `c` / `cpp` / `c++` / `php` / `ruby` / `rb`；其他语言添加 `run` 会产生警告
+- 代码示例保持简短、可直接运行，避免依赖外部网络或文件；输出使用 `console.log` / `print` / `fmt.Println` 等标准输出
+- 服务器未安装对应运行时（或未构建对应沙箱镜像）时，前端仍显示运行按钮，点击后会提示「当前服务器未安装该语言的运行环境」
 - 代码块内避免出现额外的三反引号（如需展示 Markdown 源码请使用四反引号包裹）
 
 ## 6. 配图与上传
@@ -166,7 +167,7 @@ console.log("Hello, BaldSquad!");
 - [ ] 分类 / 课程 / 章节的 slug 唯一，目录命名符合规范
 - [ ] 每个 `category.yaml` 有 `name`，每个 `course.yaml` 有 `title`，每个章节 frontmatter 有 `title`
 - [ ] 每章有 1-3 道练习，选项不少于 2 个，`answer` 索引有效，题干/选项/解析非空
-- [ ] 代码块全部标注语言；使用 `run` 的代码块语言为 js / python / go
+- [ ] 代码块全部标注语言；使用 `run` 的代码块为受支持的可运行语言（js / python / go / java / c / cpp / php / ruby）
 - [ ] 运行后台「同步 Markdown 内容」后校验报告为 0 条错误
 - [ ] 浏览器打开课程页与章节页确认排版、目录、代码高亮与测验展示正常
 - [ ] 封面上传/填写了合适的 emoji 或图片地址，简介无错别字

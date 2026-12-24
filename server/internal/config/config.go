@@ -2,8 +2,10 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,6 +26,15 @@ type Config struct {
 	AdminPass      string
 	RunTimeout     time.Duration
 	RunConcurrency int
+	// RunnerMode selects the code runner: local (subprocess) or docker (sandboxed containers).
+	RunnerMode        string
+	RunnerMemoryMB    int
+	RunnerCPUs        string
+	RunnerPidsLimit   int
+	RunnerNetwork     string
+	RunnerImagePrefix string
+	RunQueueSize      int
+	RunQueueTimeout   time.Duration
 	// SensitiveWordFile is an optional file with one comment sensitive word per line.
 	SensitiveWordFile string
 	// ExtraSensitiveWords holds additional sensitive words separated by commas or newlines.
@@ -59,6 +70,15 @@ func Load() (*Config, error) {
 		RunTimeout:     time.Duration(envInt("RUN_TIMEOUT", 10)) * time.Second,
 		RunConcurrency: envInt("RUN_CONCURRENCY", 4),
 
+		RunnerMode:        strings.ToLower(env("RUNNER_MODE", "local")),
+		RunnerMemoryMB:    envInt("RUNNER_MEMORY_MB", 128),
+		RunnerCPUs:        env("RUNNER_CPUS", "0.5"),
+		RunnerPidsLimit:   envInt("RUNNER_PIDS_LIMIT", 64),
+		RunnerNetwork:     env("RUNNER_NETWORK", "none"),
+		RunnerImagePrefix: env("RUNNER_IMAGE_PREFIX", "baldsquad-runner-"),
+		RunQueueSize:      envInt("RUN_QUEUE_SIZE", 16),
+		RunQueueTimeout:   time.Duration(envInt("RUN_QUEUE_TIMEOUT", 10)) * time.Second,
+
 		SensitiveWordFile:   env("SENSITIVE_WORD_FILE", "config/sensitive_words.txt"),
 		ExtraSensitiveWords: env("SENSITIVE_WORDS", ""),
 	}
@@ -73,6 +93,9 @@ func (c *Config) IsProduction() bool {
 }
 
 func (c *Config) Validate() error {
+	if c.RunnerMode != "" && c.RunnerMode != "local" && c.RunnerMode != "docker" {
+		return fmt.Errorf("RUNNER_MODE 只支持 local 或 docker")
+	}
 	if !c.IsProduction() {
 		return nil
 	}

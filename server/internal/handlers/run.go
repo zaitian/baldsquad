@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -10,24 +12,18 @@ import (
 	"baldsquad/server/internal/runner"
 )
 
-var languageNames = []struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}{
-	{"javascript", "JavaScript"},
-	{"python", "Python"},
-	{"go", "Go"},
-}
-
+// RunLanguages lists every supported language together with runtime availability.
 func (h *Handler) RunLanguages(c *gin.Context) {
-	available := runner.Available()
-	items := make([]gin.H, 0, len(languageNames))
-	for _, lang := range languageNames {
+	available := h.Runner.Available()
+	items := make([]gin.H, 0, len(runner.SupportedLanguages))
+	for _, lang := range runner.SupportedLanguages {
 		items = append(items, gin.H{"id": lang.ID, "name": lang.Name, "available": available[lang.ID]})
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, gin.H{"items": items, "runner": h.Runner.Name()})
 }
 
+// RunCode queues a code run request, executes it through the configured runner
+// and stores the result for statistics.
 func (h *Handler) RunCode(c *gin.Context) {
 	var req struct {
 		Language  string `json:"language"`
@@ -37,7 +33,11 @@ func (h *Handler) RunCode(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	language := strings.ToLower(strings.TrimSpace(req.Language))
+	language := runner.NormalizeLanguage(req.Language)
+	if !runner.IsSupportedLanguage(language) {
+		badRequest(c, runner.ErrUnsupportedLanguage.Error())
+		return
+	}
 	code := req.Code
 	if strings.TrimSpace(code) == "" {
 		badRequest(c, "请输入要运行的代码")
@@ -47,20 +47,27 @@ func (h *Handler) RunCode(c *gin.Context) {
 		badRequest(c, "代码长度不能超过 20000 字符")
 		return
 	}
-	select {
-	case h.runSem <- struct{}{}:
-		defer func() { <-h.runSem }()
-	default:
-		fail(c, http.StatusTooManyRequests, "当前运行请求较多，请稍后再试")
-		return
-	}
-	res, err := runner.Run(c.Request.Context(), language, code, h.Cfg.RunTimeout)
+
+	res, err := h.RunQueue.Submit(c.Request.Context(), runner.Request{
+		Language: language,
+		Code:     code,
+		Timeout:  h.Cfg.RunTimeout,
+	})
 	if err != nil {
-		badRequest(c, err.Error())
+		switch {
+		case errors.Is(err, runner.ErrBusy), errors.Is(err, runner.ErrQueueTimeout):
+			fail(c, http.StatusTooManyRequests, err.Error())
+		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+			fail(c, http.StatusRequestTimeout, "运行已取消或超时")
+		default:
+			badRequest(c, err.Error())
+		}
 		return
 	}
+
 	record := models.RunRecord{
 		Language:   language,
+		Runner:     h.Runner.Name(),
 		Code:       code,
 		Stdout:     res.Stdout,
 		Stderr:     res.Stderr,

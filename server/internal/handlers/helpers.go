@@ -14,13 +14,15 @@ import (
 	"baldsquad/server/internal/config"
 	"baldsquad/server/internal/middleware"
 	"baldsquad/server/internal/models"
+	"baldsquad/server/internal/runner"
 )
 
 type Handler struct {
 	DB         *gorm.DB
 	Cfg        *config.Config
 	loginGuard *middleware.LoginGuard
-	runSem     chan struct{}
+	Runner     runner.Runner
+	RunQueue   *runner.Dispatcher
 	sensitive  *sensitiveFilter
 }
 
@@ -29,11 +31,28 @@ func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
 	if concurrency <= 0 {
 		concurrency = 4
 	}
+	codeRunner := runner.New(runner.Options{
+		Mode:        cfg.RunnerMode,
+		MemoryMB:    cfg.RunnerMemoryMB,
+		CPUs:        cfg.RunnerCPUs,
+		PidsLimit:   cfg.RunnerPidsLimit,
+		Network:     cfg.RunnerNetwork,
+		ImagePrefix: cfg.RunnerImagePrefix,
+	})
+	queueSize := cfg.RunQueueSize
+	if queueSize <= 0 {
+		queueSize = 16
+	}
+	queueTimeout := cfg.RunQueueTimeout
+	if queueTimeout <= 0 {
+		queueTimeout = 10 * time.Second
+	}
 	return &Handler{
 		DB:         db,
 		Cfg:        cfg,
 		loginGuard: middleware.NewLoginGuard(5, 5*time.Minute),
-		runSem:     make(chan struct{}, concurrency),
+		Runner:     codeRunner,
+		RunQueue:   runner.NewDispatcher(codeRunner, concurrency, queueSize, queueTimeout),
 		sensitive:  newSensitiveFilter(cfg),
 	}
 }

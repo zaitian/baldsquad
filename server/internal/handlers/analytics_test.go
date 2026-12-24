@@ -71,7 +71,7 @@ func TestAnalyticsTrackingAndReports(t *testing.T) {
 
 	// 代码运行次数（运行环境存在 javascript 时）
 	expectedRuns := 0
-	if runner.Available()["javascript"] {
+	if runner.New(runner.Options{}).Available()["javascript"] {
 		status, resp = env.request(t, http.MethodPost, "/api/run", map[string]any{
 			"language": "javascript", "code": "console.log('analytics')", "visitor_id": "visitor-a",
 		}, studentToken)

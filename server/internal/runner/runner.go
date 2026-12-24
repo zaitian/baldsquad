@@ -1,19 +1,26 @@
+// Package runner executes user-submitted code snippets. It exposes a Runner
+// interface with a local subprocess implementation and a hardened Docker
+// sandbox implementation, plus a Dispatcher that queues requests with bounded
+// concurrency.
 package runner
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
 
 const maxOutput = 64 * 1024
 
+var (
+	ErrUnsupportedLanguage = errors.New("不支持的运行语言")
+	ErrRuntimeUnavailable  = errors.New("当前服务器未安装该语言的运行环境")
+	ErrBusy                = errors.New("当前运行请求较多，请稍后再试")
+	ErrQueueTimeout        = errors.New("运行请求排队超时，请稍后再试")
+)
+
+// Result is the outcome of a code run, shared by all Runner implementations.
 type Result struct {
 	Status     string `json:"status"` // success | error | timeout
 	Stdout     string `json:"stdout"`
@@ -22,162 +29,92 @@ type Result struct {
 	Language   string `json:"language"`
 }
 
-type languageSpec struct {
-	file       string
-	candidates []string
-	// goFile enables creating a temporary go.mod so `go run` works outside a module.
-	goModule bool
+// Language describes a language shown in the UI.
+type Language struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
-var languages = map[string]languageSpec{
-	"javascript": {file: "main.js", candidates: []string{"node"}},
-	"python":     {file: "main.py", candidates: []string{"python", "python3"}},
-	"go":         {file: "main.go", candidates: []string{"go"}, goModule: true},
+// SupportedLanguages is the ordered catalog of languages the API accepts.
+var SupportedLanguages = []Language{
+	{ID: "javascript", Name: "JavaScript"},
+	{ID: "python", Name: "Python"},
+	{ID: "go", Name: "Go"},
+	{ID: "java", Name: "Java"},
+	{ID: "c", Name: "C"},
+	{ID: "cpp", Name: "C++"},
+	{ID: "php", Name: "PHP"},
+	{ID: "ruby", Name: "Ruby"},
 }
 
-type limitedBuffer struct {
-	buf bytes.Buffer
-	max int
+var languageAliases = map[string]string{
+	"js":         "javascript",
+	"py":         "python",
+	"python3":    "python",
+	"golang":     "go",
+	"c++":        "cpp",
+	"cxx":        "cpp",
+	"rb":         "ruby",
 }
 
-func (l *limitedBuffer) Write(p []byte) (int, error) {
-	remaining := l.max - l.buf.Len()
-	if remaining > 0 {
-		if len(p) > remaining {
-			l.buf.Write(p[:remaining])
-		} else {
-			l.buf.Write(p)
-		}
+// NormalizeLanguage maps common aliases (js, py, c++ ...) to canonical IDs.
+func NormalizeLanguage(raw string) string {
+	lang := strings.ToLower(strings.TrimSpace(raw))
+	if alias, ok := languageAliases[lang]; ok {
+		return alias
 	}
-	return len(p), nil
+	return lang
 }
 
-func (l *limitedBuffer) String() string { return l.buf.String() }
-
-func findCommand(candidates []string) string {
-	for _, name := range candidates {
-		if p, err := exec.LookPath(name); err == nil {
-			return p
+// IsSupportedLanguage reports whether the language (after alias normalization)
+// can be run by the platform.
+func IsSupportedLanguage(raw string) bool {
+	lang := NormalizeLanguage(raw)
+	for _, item := range SupportedLanguages {
+		if item.ID == lang {
+			return true
 		}
 	}
-	return ""
+	return false
 }
 
-// Available reports which languages can run on this host.
-func Available() map[string]bool {
-	out := map[string]bool{}
-	for name, spec := range languages {
-		out[name] = findCommand(spec.candidates) != ""
-	}
-	return out
+// Request is a single code execution request.
+type Request struct {
+	Language string
+	Code     string
+	Timeout  time.Duration
 }
 
-func Run(ctx context.Context, language, code string, timeout time.Duration) (Result, error) {
-	spec, ok := languages[language]
-	if !ok {
-		return Result{}, errors.New("不支持的运行语言")
+// Runner executes code either locally or inside a sandbox.
+type Runner interface {
+	// Name identifies the runner implementation (local / docker).
+	Name() string
+	// Available reports which supported languages can run right now.
+	Available() map[string]bool
+	// Run executes the request, returning a Result even for compile or runtime errors.
+	Run(ctx context.Context, req Request) (Result, error)
+}
+
+// Options selects and configures the runner implementation.
+type Options struct {
+	Mode        string
+	MemoryMB    int
+	CPUs        string
+	PidsLimit   int
+	Network     string
+	ImagePrefix string
+}
+
+// New builds a Runner from options. Unknown modes fall back to the local runner.
+func New(opts Options) Runner {
+	if strings.EqualFold(strings.TrimSpace(opts.Mode), "docker") {
+		return NewDockerRunner(DockerOptions{
+			MemoryMB:    opts.MemoryMB,
+			CPUs:        opts.CPUs,
+			PidsLimit:   opts.PidsLimit,
+			Network:     opts.Network,
+			ImagePrefix: opts.ImagePrefix,
+		})
 	}
-	bin := findCommand(spec.candidates)
-	if bin == "" {
-		return Result{}, errors.New("当前服务器未安装该语言的运行环境")
-	}
-
-	dir, err := os.MkdirTemp("", "baldsquad-run-*")
-	if err != nil {
-		return Result{}, err
-	}
-	defer os.RemoveAll(dir)
-
-	if err := os.WriteFile(filepath.Join(dir, spec.file), []byte(code), 0o644); err != nil {
-		return Result{}, err
-	}
-
-	env := append(os.Environ(), "PYTHONIOENCODING=utf-8", "NODE_NO_WARNINGS=1")
-	if runtime.GOOS == "windows" {
-		env = append(env, "PYTHONUTF8=1")
-	}
-
-	started := time.Now()
-	var binPath string
-	var cmdArgs []string
-
-	if spec.goModule {
-		if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module snippet\n\ngo 1.21\n"), 0o644); err != nil {
-			return Result{}, err
-		}
-		exeName := "snippet"
-		if runtime.GOOS == "windows" {
-			exeName += ".exe"
-		}
-		exePath := filepath.Join(dir, exeName)
-		buildCtx, cancelBuild := context.WithTimeout(ctx, 45*time.Second)
-		build := exec.CommandContext(buildCtx, bin, "build", "-o", exePath, ".")
-		build.Dir = dir
-		build.Env = env
-		buildOut := &limitedBuffer{max: 8 * 1024}
-		build.Stdout = buildOut
-		build.Stderr = buildOut
-		buildErr := build.Run()
-		buildTimedOut := errors.Is(buildCtx.Err(), context.DeadlineExceeded)
-		cancelBuild()
-		if buildErr != nil {
-			stderrText := strings.TrimSpace(buildOut.String())
-			if stderrText == "" {
-				stderrText = buildErr.Error()
-			}
-			status := "error"
-			if buildTimedOut {
-				status = "timeout"
-				stderrText = "编译超时，请检查代码或稍后重试\n" + stderrText
-			}
-			return Result{
-				Status:     status,
-				Stderr:     stderrText,
-				DurationMS: time.Since(started).Milliseconds(),
-				Language:   language,
-			}, nil
-		}
-		binPath = exePath
-	} else {
-		binPath = bin
-		cmdArgs = []string{spec.file}
-		if language == "python" {
-			cmdArgs = []string{"-u", spec.file}
-		}
-	}
-
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	cmd := exec.CommandContext(runCtx, binPath, cmdArgs...)
-	cmd.Dir = dir
-	cmd.Env = env
-	stdout := &limitedBuffer{max: maxOutput}
-	stderr := &limitedBuffer{max: maxOutput}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-
-	runStarted := time.Now()
-	runErr := cmd.Run()
-	elapsed := time.Since(runStarted).Milliseconds()
-
-	res := Result{
-		Status:     "success",
-		Stdout:     stdout.String(),
-		Stderr:     stderr.String(),
-		DurationMS: elapsed,
-		Language:   language,
-	}
-	if runErr != nil {
-		res.Status = "error"
-		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-			res.Status = "timeout"
-			if res.Stderr == "" {
-				res.Stderr = "运行超时，请检查是否存在死循环或长时间等待"
-			}
-		} else if res.Stderr == "" {
-			res.Stderr = runErr.Error()
-		}
-	}
-	return res, nil
+	return &LocalRunner{}
 }

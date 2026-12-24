@@ -1,0 +1,24 @@
+# 启用 Docker 沙箱代码运行器（在线运行代码时每个请求在受限容器中执行：只读文件系统、
+# 无网络、CPU / 内存 / 进程数限制、超时强杀）。
+#
+# 使用方式：
+#   1. 先构建每语言沙箱镜像：deploy/runner/build.sh（可只构建需要的语言）
+#   2. docker compose -f docker-compose.yml -f docker-compose.docker-runner.yml up -d --build
+#
+# 注意：/var/run/docker.sock 权限等价于宿主机 root，请仅在有隔离需求的服务器上启用。
+services:
+  server:
+    build:
+      args:
+        INSTALL_DOCKER_CLI: "true"
+    environment:
+      RUNNER_MODE: docker
+      RUNNER_MEMORY_MB: ${RUNNER_MEMORY_MB:-128}
+      RUNNER_CPUS: ${RUNNER_CPUS:-0.5}
+      RUNNER_PIDS_LIMIT: ${RUNNER_PIDS_LIMIT:-64}
+      RUNNER_NETWORK: ${RUNNER_NETWORK:-none}
+      RUNNER_IMAGE_PREFIX: ${RUNNER_IMAGE_PREFIX:-baldsquad-runner-}
+      RUN_QUEUE_SIZE: ${RUN_QUEUE_SIZE:-16}
+      RUN_QUEUE_TIMEOUT: ${RUN_QUEUE_TIMEOUT:-10}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -107,6 +107,9 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		admin.DELETE("/paths/:id", h.AdminDeletePath)
 		admin.PUT("/paths/:id/courses", h.AdminSetPathCourses)
 
+		admin.GET("/runs", h.AdminListRuns)
+		admin.GET("/runs/stats", h.AdminRunStats)
+
 		admin.GET("/analytics/overview", h.AdminAnalyticsOverview)
 		admin.GET("/analytics/content", h.AdminAnalyticsContent)
 		admin.GET("/analytics/export", h.AdminAnalyticsExport)

@@ -1,0 +1,4 @@
+ARG BASE_IMAGE=php:8.3-cli-alpine
+FROM ${BASE_IMAGE}
+ENV HOME=/tmp
+USER 65534:65534

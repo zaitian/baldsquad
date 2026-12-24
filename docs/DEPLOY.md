@@ -34,7 +34,11 @@ Nginx（可选，docker compose profile: nginx）
 | `CONTENT_DIR` | 容器内固定 `/app/content` | Markdown 教程内容目录 |
 | `UPLOAD_DIR` | 默认 `uploads`（容器内 `/app/uploads`） | 后台图片上传目录，需持久化并纳入备份 |
 | `UPLOAD_MAX_MB` | 默认 `5` | 单张图片大小上限（MB），支持 JPG / PNG / GIF / WebP |
-| `RUN_TIMEOUT` / `RUN_CONCURRENCY` | 默认 `10` / `4` | 在线运行超时（秒）与并发上限 |
+| `RUN_TIMEOUT` / `RUN_CONCURRENCY` | 默认 `10` / `4` | 在线运行超时（秒）与并发上限；Docker 沙箱下编译型语言建议 `RUN_TIMEOUT=20` |
+| `RUN_QUEUE_SIZE` / `RUN_QUEUE_TIMEOUT` | 默认 `16` / `10` | 运行任务等待队列长度与排队超时（秒），队列满或排队超时返回 429 |
+| `RUNNER_MODE` | 默认 `local` | 运行器模式：`local` 本地子进程，`docker` 受限容器沙箱（公网推荐） |
+| `RUNNER_MEMORY_MB` / `RUNNER_CPUS` / `RUNNER_PIDS_LIMIT` | 默认 `128` / `0.5` / `64` | Docker 沙箱资源限制；Go 至少 256MB、Java 至少 512MB（内置覆盖） |
+| `RUNNER_NETWORK` / `RUNNER_IMAGE_PREFIX` | 默认 `none` / `baldsquad-runner-` | Docker 沙箱网络模式与每语言镜像前缀 |
 | `SENSITIVE_WORD_FILE` / `SENSITIVE_WORDS` | 默认 `config/sensitive_words.txt` / 空 | 评论敏感词词库文件（每行一个词，`#` 注释）与额外敏感词（逗号分隔），与内置词库合并生效 |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error`，输出 JSON 结构化日志 |
 
@@ -78,7 +82,33 @@ curl -I http://127.0.0.1:3000/
 
 - 前端：`http://127.0.0.1:3000`（管理后台 `/admin`，默认管理员为 `.env` 中的 `ADMIN_USER` / `ADMIN_PASS`）
 - API 健康检查：`GET /api/health`，数据库不可用时返回 503 且 `status=degraded`
-- 在线代码运行：默认后端镜像不包含 node / python3 / go 运行时，`GET /api/run/languages` 会返回 `available: false`。如确需在容器内运行，请参考 `server/Dockerfile` 中的注释安装运行时；**公网环境建议等待 M4 的容器沙箱方案或关闭该功能**。
+- 在线代码运行：默认后端镜像不包含各语言运行时，`GET /api/run/languages` 会返回 `available: false`。公网环境请使用下文的 **Docker 沙箱运行器**；本地开发环境安装对应运行时（node / python3 / go / jdk / gcc / g++ / php / ruby）后即可用 `RUNNER_MODE=local` 运行。
+
+### 启用 Docker 沙箱代码运行器（公网推荐）
+
+```bash
+# 1) 构建每语言沙箱镜像（只需构建用到的语言，镜像前缀需与 RUNNER_IMAGE_PREFIX 一致）
+bash deploy/runner/build.sh javascript python go
+# 可选：BASE_IMAGE=... 覆盖基础镜像（内网镜像加速）
+
+# 2) 使用带 docker CLI 的服务端镜像并挂载 docker.sock 启动
+docker compose -f docker-compose.yml -f docker-compose.docker-runner.yml up -d --build
+
+# 3) 验证可用语言与当前运行器
+curl -fsS http://127.0.0.1:18080/api/run/languages
+```
+
+沙箱安全策略（见 `server/internal/runner/docker.go`）：
+
+- 只读根文件系统（`--read-only`）+ 64MB 临时 `tmpfs`（`/tmp`，仅代码与编译产物）
+- 网络禁用（`--network none`，可通过 `RUNNER_NETWORK` 调整但不建议）
+- 资源限制：内存 / swap（`RUNNER_MEMORY_MB`，Go 256MB、Java 512MB 自动提升）、CPU（`RUNNER_CPUS`）、进程数（`RUNNER_PIDS_LIMIT`）
+- 权限收紧：`--cap-drop ALL`、`--security-opt no-new-privileges`，镜像内以 UID 65534 运行
+- 超时强杀：超时后杀掉 docker CLI 并 `docker rm -f` 清理容器
+- 源码通过 stdin 传入容器，不在宿主机挂载任何目录；每次运行独立容器，运行结束即删除
+
+> 注意：挂载 `/var/run/docker.sock` 等价于授予宿主机 root 权限，请仅在需要在线运行功能的服务器上启用，并使用独立主机 / 非 root 部署账号；更高隔离需求可替换为 gVisor / Firecracker / Judge0。
+> 后台「代码运行」页面可查看运行记录、各语言成功率与平均耗时，以及当前运行器模式。
 
 ### 本地开发（非 Docker）
 

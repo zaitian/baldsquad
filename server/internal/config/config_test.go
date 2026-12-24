@@ -19,6 +19,33 @@ func TestLoadDefaultsInDevelopment(t *testing.T) {
 	if cfg.RunConcurrency <= 0 || cfg.RunTimeout <= 0 {
 		t.Fatalf("expected positive runner settings: %+v", cfg)
 	}
+	if cfg.RunnerMode != "local" || cfg.RunQueueSize <= 0 || cfg.RunQueueTimeout <= 0 {
+		t.Fatalf("expected default local runner settings: %+v", cfg)
+	}
+}
+
+func TestLoadRejectsUnknownRunnerMode(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("RUNNER_MODE", "firecracker")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "RUNNER_MODE") {
+		t.Fatalf("expected RUNNER_MODE validation error, got %v", err)
+	}
+}
+
+func TestLoadDockerRunnerSettings(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("RUNNER_MODE", "docker")
+	t.Setenv("RUNNER_MEMORY_MB", "256")
+	t.Setenv("RUNNER_CPUS", "1")
+	t.Setenv("RUNNER_PIDS_LIMIT", "32")
+	t.Setenv("RUNNER_NETWORK", "none")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.RunnerMode != "docker" || cfg.RunnerMemoryMB != 256 || cfg.RunnerCPUs != "1" || cfg.RunnerPidsLimit != 32 {
+		t.Fatalf("unexpected docker runner config: %+v", cfg)
+	}
 }
 
 func TestProductionRejectsDefaultSecrets(t *testing.T) {
