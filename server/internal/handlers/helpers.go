@@ -54,7 +54,7 @@ func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
 	if cfg.CacheTTLSeconds <= 0 {
 		cacheTTL = 30 * time.Second
 	}
-	return &Handler{
+	h := &Handler{
 		DB:         db,
 		Cfg:        cfg,
 		loginGuard: middleware.NewLoginGuard(5, 5*time.Minute),
@@ -64,6 +64,10 @@ func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
 		cache:      newResponseCache(cacheTTL),
 		UseFTS:     database.IsSQLite(cfg),
 	}
+	if cfg.WebhookWorkerEnabled {
+		h.startWebhookWorker()
+	}
+	return h
 }
 
 func fail(c *gin.Context, status int, msg string) {

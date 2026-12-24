@@ -124,6 +124,8 @@ func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 		admin.PUT("/webhooks/:id", h.AdminUpdateWebhook)
 		admin.DELETE("/webhooks/:id", h.AdminDeleteWebhook)
 		admin.POST("/webhooks/:id/test", h.AdminTestWebhook)
+		admin.GET("/webhooks/:id/deliveries", h.AdminListWebhookDeliveries)
+		admin.POST("/webhooks/:id/deliveries/:did/retry", h.AdminRetryWebhookDelivery)
 
 		admin.GET("/paths", h.AdminListPaths)
 		admin.POST("/paths", h.AdminCreatePath)

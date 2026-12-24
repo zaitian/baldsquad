@@ -53,6 +53,14 @@ type Config struct {
 	ImageQuality  int
 	// CDNBaseURL optionally prefixes uploaded image URLs so they are served from a CDN.
 	CDNBaseURL string
+
+	// Webhook delivery settings.
+	WebhookWorkerEnabled bool
+	WebhookMaxAttempts   int
+	WebhookRetryBase     time.Duration
+	WebhookRetryMax      time.Duration
+	WebhookTimeout       time.Duration
+	WebhookPollInterval  time.Duration
 }
 
 func env(key, fallback string) string {
@@ -103,6 +111,13 @@ func Load() (*Config, error) {
 		ImageMaxWidth:   envInt("IMAGE_MAX_WIDTH", 1600),
 		ImageQuality:    envInt("IMAGE_QUALITY", 82),
 		CDNBaseURL:      strings.TrimRight(env("CDN_BASE_URL", ""), "/"),
+
+		WebhookWorkerEnabled: true,
+		WebhookMaxAttempts:   envInt("WEBHOOK_MAX_ATTEMPTS", 5),
+		WebhookRetryBase:     time.Duration(envInt("WEBHOOK_RETRY_BASE_SECONDS", 30)) * time.Second,
+		WebhookRetryMax:      time.Duration(envInt("WEBHOOK_RETRY_MAX_SECONDS", 1800)) * time.Second,
+		WebhookTimeout:       time.Duration(envInt("WEBHOOK_TIMEOUT_SECONDS", 5)) * time.Second,
+		WebhookPollInterval:  time.Duration(envInt("WEBHOOK_POLL_SECONDS", 5)) * time.Second,
 	}
 	if cfg.DBDriver == "postgresql" {
 		cfg.DBDriver = "postgres"

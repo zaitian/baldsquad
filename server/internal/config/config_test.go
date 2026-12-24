@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadDefaultsInDevelopment(t *testing.T) {
@@ -92,6 +93,39 @@ func TestLoadDockerRunnerSettings(t *testing.T) {
 	}
 	if cfg.RunnerMode != "docker" || cfg.RunnerMemoryMB != 256 || cfg.RunnerCPUs != "1" || cfg.RunnerPidsLimit != 32 {
 		t.Fatalf("unexpected docker runner config: %+v", cfg)
+	}
+}
+
+func TestWebhookSettings(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	for _, key := range []string{
+		"WEBHOOK_MAX_ATTEMPTS", "WEBHOOK_RETRY_BASE_SECONDS", "WEBHOOK_RETRY_MAX_SECONDS",
+		"WEBHOOK_TIMEOUT_SECONDS", "WEBHOOK_POLL_SECONDS",
+	} {
+		t.Setenv(key, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg.WebhookWorkerEnabled || cfg.WebhookMaxAttempts != 5 ||
+		cfg.WebhookRetryBase != 30*time.Second || cfg.WebhookRetryMax != 30*time.Minute ||
+		cfg.WebhookTimeout != 5*time.Second || cfg.WebhookPollInterval != 5*time.Second {
+		t.Fatalf("unexpected webhook defaults: %+v", cfg)
+	}
+	t.Setenv("WEBHOOK_MAX_ATTEMPTS", "3")
+	t.Setenv("WEBHOOK_RETRY_BASE_SECONDS", "10")
+	t.Setenv("WEBHOOK_RETRY_MAX_SECONDS", "120")
+	t.Setenv("WEBHOOK_TIMEOUT_SECONDS", "2")
+	t.Setenv("WEBHOOK_POLL_SECONDS", "1")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.WebhookMaxAttempts != 3 || cfg.WebhookRetryBase != 10*time.Second ||
+		cfg.WebhookRetryMax != 120*time.Second || cfg.WebhookTimeout != 2*time.Second ||
+		cfg.WebhookPollInterval != time.Second {
+		t.Fatalf("unexpected webhook overrides: %+v", cfg)
 	}
 }
 

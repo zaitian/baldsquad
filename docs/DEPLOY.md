@@ -177,7 +177,12 @@ BASE_URL=http://127.0.0.1:18080 CONCURRENCY=10 REQUESTS=200 bash deploy/scripts/
   ```
   令牌权限与所属用户一致，撤销后立即失效
 - Webhooks（管理员）：后台「Webhooks」配置回调地址与订阅事件（`comment.created`、`chapter.published`、`user.registered`），每次投递带请求头 `X-BaldSquad-Event` 与 `X-BaldSquad-Signature: sha256=HMAC-SHA256(secret, body)`，可在页面发送测试通知并查看最近投递状态
-- 目前开放 API 仅提供个人令牌认证方式（复用现有 REST 接口），Webhook 无重试队列，超时 5 秒
+- Webhook 重试队列与投递日志：
+  - 每次事件推送都会在 `webhook_deliveries` 表生成一条投递记录；投递失败后按指数退避自动重试（默认 30s 起步、每次翻倍、上限 1800s、最多 5 次），成功（2xx）即停止，达到上限标记为 `failed` 且不再自动重试
+  - 后台 Webhooks 列表展示各回调的「待重试」数量；点击「投递日志」可按状态（待重试 / 成功 / 失败）筛选查看每次投递的事件、尝试次数、响应状态、耗时、错误信息与下次重试时间，并可「立即重试」（重置尝试次数并同步投递一次）
+  - 相关环境变量：`WEBHOOK_MAX_ATTEMPTS`（默认 5）、`WEBHOOK_RETRY_BASE_SECONDS`（默认 30）、`WEBHOOK_RETRY_MAX_SECONDS`（默认 1800）、`WEBHOOK_TIMEOUT_SECONDS`（默认 5，单次请求超时）、`WEBHOOK_POLL_SECONDS`（默认 5，重试队列扫描间隔）
+  - 回调地址长期不可用不会阻塞业务请求（投递在后台协程与队列中执行）；「发送测试」为同步测试，不进入自动重试队列
+- 目前开放 API 仅提供个人令牌认证方式（复用现有 REST 接口），Webhook 单次投递超时默认 5 秒
 
 ### 本地开发（非 Docker）
 

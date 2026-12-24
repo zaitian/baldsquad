@@ -246,3 +246,23 @@ type Webhook struct {
 	LastDeliveryAt *time.Time `json:"last_delivery_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 }
+
+// WebhookDelivery records one event delivery (including every retry attempt)
+// so failures can be inspected and manually retried.
+// Status values: pending (waiting for retry) | success | failed.
+type WebhookDelivery struct {
+	ID             uint       `gorm:"primaryKey" json:"id"`
+	WebhookID      uint       `gorm:"not null;index:idx_webhook_delivery,priority:1" json:"webhook_id"`
+	Event          string     `gorm:"size:64" json:"event"`
+	URL            string     `gorm:"size:500" json:"url"`
+	Payload        string     `gorm:"type:text" json:"-"`
+	Status         string     `gorm:"size:16;index:idx_webhook_delivery_status,priority:1" json:"status"`
+	Attempts       int        `json:"attempts"`
+	MaxAttempts    int        `json:"max_attempts"`
+	ResponseStatus int        `json:"response_status"`
+	Error          string     `gorm:"size:500" json:"error"`
+	DurationMS     int64      `json:"duration_ms"`
+	NextRetryAt    *time.Time `gorm:"index:idx_webhook_delivery_status,priority:2" json:"next_retry_at"`
+	DeliveredAt    *time.Time `json:"delivered_at"`
+	CreatedAt      time.Time  `gorm:"index" json:"created_at"`
+}

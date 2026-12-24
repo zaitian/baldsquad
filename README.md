@@ -29,7 +29,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 - 代码运行：运行记录（语言、状态、用户、代码与输出、耗时、运行器）、各语言与每日运行统计，支持按语言 / 状态 / 代码关键字筛选
 - 角色与权限：学员 / 教师 / 助教 / 管理员；管理员可分配课程归属教师，教师与助教只能管理自己的课程且不能直接发布章节
 - 内容审核：教师 / 助教提交「审核中」章节，管理员在「内容审核」中通过或填写意见退回
-- 站点设置：站点名称、简介、公告、页脚与主题预设；Webhooks：订阅事件（评论、章节发布、用户注册）的 HTTP 回调管理
+- 站点设置：站点名称、简介、公告、页脚与主题预设；Webhooks：订阅事件（评论、章节发布、用户注册）的 HTTP 回调管理，失败自动退避重试（指数退避 + 上限），表格内查看投递日志并支持手动重试
 - 分类管理、课程管理、章节管理（Markdown 编辑器 + 实时预览 + 目录）
 - 内容生产：图片粘贴 / 拖拽上传、章节 `草稿 / 审核中 / 已发布` 流转、历史版本查看与一键回滚
 - 内容导入导出：单课程导出 zip、导入 Markdown 压缩包并输出校验报告
@@ -49,7 +49,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 | SEO | 服务端渲染 meta、canonical、Open Graph / Twitter 卡片、JSON-LD（Course / Article / BreadcrumbList）、动态 `sitemap.xml` 与 `robots.txt` |
 | 代码运行器 | 可切换：本地子进程（临时目录 + 超时）或 Docker 沙箱（只读文件系统、禁网、CPU / 内存 / 进程数限制、超时强杀），支持 JS / Python / Go / Java / C / C++ / PHP / Ruby |
 | 前端 | Nuxt 3（SSR）、Vue 3、Element Plus（后台）、markdown-it、highlight.js |
-| 平台化 | 角色权限（教师 / 助教 / 管理员）+ 内容审核、站点配置与主题预设、轻量中英文 i18n、PWA（manifest + Service Worker 离线阅读）、个人访问令牌与 Webhooks |
+| 平台化 | 角色权限（教师 / 助教 / 管理员）+ 内容审核、站点配置与主题预设、轻量中英文 i18n、PWA（manifest + Service Worker 离线阅读）、个人访问令牌与 Webhooks（重试队列 + 投递日志） |
 | 内容管理 | Markdown 文件 + YAML Frontmatter 同步入库，也支持后台在线编辑 |
 
 ## 📁 目录结构
@@ -144,6 +144,11 @@ go run .
 | `RUNNER_IMAGE_PREFIX` | `baldsquad-runner-` | 每语言沙箱镜像前缀（镜像名 `<前缀><语言>:latest`） |
 | `SENSITIVE_WORD_FILE` | `config/sensitive_words.txt` | 评论敏感词词库文件（每行一个词，`#` 注释，文件不存在时仅用内置词库） |
 | `SENSITIVE_WORDS` | 空 | 额外评论敏感词（逗号分隔），与内置词库、词库文件合并生效 |
+| `WEBHOOK_MAX_ATTEMPTS` | `5` | Webhook 单条投递最大尝试次数（含首次投递），超过后标记为 `failed` |
+| `WEBHOOK_RETRY_BASE_SECONDS` | `30` | Webhook 失败重试的初始退避时间（秒），每次失败翻倍 |
+| `WEBHOOK_RETRY_MAX_SECONDS` | `1800` | Webhook 重试退避上限（秒） |
+| `WEBHOOK_TIMEOUT_SECONDS` | `5` | Webhook 单次投递的 HTTP 超时时间（秒） |
+| `WEBHOOK_POLL_SECONDS` | `5` | 后台重试队列扫描间隔（秒） |
 | `NUXT_PUBLIC_SITE_URL` | `http://localhost:3000` | 前端公开访问地址（生产环境请设置为正式域名），用于 canonical、OG 卡片、sitemap 与 robots.txt；使用 docker-compose 时通过 `.env` 中的 `SITE_URL` 传入 |
 
 ### 2. 启动前端
@@ -285,7 +290,7 @@ console.log("Hello, BaldSquad!");
 | 开放 API 令牌（需登录） | `GET/POST /me/tokens`、`DELETE /me/tokens/:id`（令牌用于 `Authorization: Bearer bs_...` 或 `X-API-Key`，权限跟随所属用户） |
 | 内容管理（教师 / 助教 / 管理员） | `/admin/courses`、`/admin/courses/:id/chapters`、`/admin/chapters/:id`、`/admin/chapters/:id/quizzes`、`/admin/chapters/:id/versions`、`/admin/courses/:id/export`、`/admin/uploads`（教师 / 助教仅限归属自己的课程，且不能直接发布章节） |
 | 内容审核（需管理员） | `GET /admin/review/chapters`、`POST /admin/review/chapters/:id/approve`、`POST /admin/review/chapters/:id/reject`、`GET /admin/teachers` |
-| 站点与 Webhooks（需管理员） | `GET/PUT /admin/site/config`、`GET/POST /admin/webhooks`、`PUT/DELETE /admin/webhooks/:id`、`POST /admin/webhooks/:id/test` |
+| 站点与 Webhooks（需管理员） | `GET/PUT /admin/site/config`、`GET/POST /admin/webhooks`、`PUT/DELETE /admin/webhooks/:id`、`POST /admin/webhooks/:id/test`、`GET /admin/webhooks/:id/deliveries?page=&page_size=&status=`、`POST /admin/webhooks/:id/deliveries/:did/retry` |
 | 学习路径（公开） | `GET /paths`、`GET /paths/:slug`（首次启动自动创建「前端工程师入门」「Go 后端工程师入门」示例路径） |
 | 学习增强（需登录） | `GET /me/wrong-questions`、`DELETE /me/wrong-questions/:id`、`GET /me/notes?keyword=`、`GET /me/notes/export`、`GET /me/calendar?days=70` |
 | 测验 | `POST /quizzes/submit` |

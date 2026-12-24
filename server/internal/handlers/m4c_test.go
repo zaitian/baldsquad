@@ -407,3 +407,121 @@ func TestWebhooks(t *testing.T) {
 		t.Fatalf("delete webhook failed: %d", status)
 	}
 }
+
+func TestWebhookDeliveryLogsAndRetry(t *testing.T) {
+	env := setupTestEnv(t)
+	adminToken := env.loginAdmin(t)
+	studentToken := env.register(t, "hook_log_student", "secret123")
+
+	var mu sync.Mutex
+	failing := true
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		fail := failing
+		mu.Unlock()
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	status, resp := env.request(t, http.MethodPost, "/api/admin/webhooks", map[string]any{
+		"url": server.URL, "events": []string{"comment.created"},
+	}, adminToken)
+	if status != http.StatusCreated {
+		t.Fatalf("create webhook failed: %d %v", status, resp)
+	}
+	hookID := int(resp["webhook"].(map[string]any)["id"].(float64))
+	base := "/api/admin/webhooks/" + itoa(hookID) + "/deliveries"
+
+	// 学生无权查看投递日志
+	status, _ = env.request(t, http.MethodGet, base, nil, studentToken)
+	if status != http.StatusForbidden {
+		t.Fatalf("student should not read deliveries, got %d", status)
+	}
+
+	// 测试投递失败时会记录一条失败日志（测试投递不自动重试）
+	status, testResp := env.request(t, http.MethodPost, "/api/admin/webhooks/"+itoa(hookID)+"/test", nil, adminToken)
+	if status != http.StatusOK || testResp["delivered"] != false {
+		t.Fatalf("expected failing test delivery, got %d %v", status, testResp)
+	}
+	status, logs := env.request(t, http.MethodGet, base, nil, adminToken)
+	if status != http.StatusOK || int(logs["total"].(float64)) != 1 {
+		t.Fatalf("expected one delivery log, got %d %v", status, logs)
+	}
+	items := logs["items"].([]any)
+	first := items[0].(map[string]any)
+	if first["status"] != "failed" || first["response_status"].(float64) != 500 || first["event"] != "test" {
+		t.Fatalf("unexpected delivery log: %v", first)
+	}
+	if first["payload_preview"] == "" {
+		t.Fatalf("expected payload preview in delivery log")
+	}
+	deliveryID := int(first["id"].(float64))
+	retryPath := base + "/" + itoa(deliveryID) + "/retry"
+
+	// 状态过滤与非法参数
+	status, filtered := env.request(t, http.MethodGet, base+"?status=failed", nil, adminToken)
+	if status != http.StatusOK || int(filtered["total"].(float64)) != 1 {
+		t.Fatalf("status filter failed: %d %v", status, filtered)
+	}
+	status, _ = env.request(t, http.MethodGet, base+"?status=unknown", nil, adminToken)
+	if status != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid status filter, got %d", status)
+	}
+	status, _ = env.request(t, http.MethodGet, "/api/admin/webhooks/999999/deliveries", nil, adminToken)
+	if status != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing webhook, got %d", status)
+	}
+	status, _ = env.request(t, http.MethodPost, "/api/admin/webhooks/"+itoa(hookID)+"/deliveries/999999/retry", nil, adminToken)
+	if status != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing delivery, got %d", status)
+	}
+
+	// 恢复接收端后手动重试成功
+	mu.Lock()
+	failing = false
+	mu.Unlock()
+	status, retryResp := env.request(t, http.MethodPost, retryPath, nil, adminToken)
+	if status != http.StatusOK || retryResp["delivered"] != true {
+		t.Fatalf("manual retry failed: %d %v", status, retryResp)
+	}
+	logAfter := retryResp["delivery"].(map[string]any)
+	if logAfter["status"] != "success" || logAfter["response_status"].(float64) != 200 || logAfter["delivered_at"] == nil {
+		t.Fatalf("unexpected retried delivery: %v", logAfter)
+	}
+
+	// 已成功的投递不允许重复重试
+	status, _ = env.request(t, http.MethodPost, retryPath, nil, adminToken)
+	if status != http.StatusBadRequest {
+		t.Fatalf("retrying succeeded delivery should fail, got %d", status)
+	}
+
+	// 列表展示待重试数量；删除 Webhook 同时清理投递日志
+	status, list := env.request(t, http.MethodGet, "/api/admin/webhooks", nil, adminToken)
+	if status != http.StatusOK {
+		t.Fatalf("list webhooks failed: %d", status)
+	}
+	row := list["items"].([]any)[0].(map[string]any)
+	if _, ok := row["pending_deliveries"]; !ok {
+		t.Fatalf("webhook list missing pending_deliveries: %v", row)
+	}
+	status, _ = env.request(t, http.MethodDelete, "/api/admin/webhooks/"+itoa(hookID), nil, adminToken)
+	if status != http.StatusOK {
+		t.Fatalf("delete webhook failed: %d", status)
+	}
+	status, _ = env.request(t, http.MethodGet, base, nil, adminToken)
+	if status != http.StatusNotFound {
+		t.Fatalf("deliveries should be cleaned up with webhook, got %d", status)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if hits != 2 {
+		t.Fatalf("expected 2 delivery requests (test + manual retry), got %d", hits)
+	}
+}

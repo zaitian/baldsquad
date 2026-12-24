@@ -162,11 +162,25 @@ test.describe('M4 平台化能力', () => {
     await waitForHydration(adminPage)
     await adminPage.getByRole('button', { name: '+ 新建 Webhook' }).click()
     const whDialog = adminPage.locator('.el-dialog')
-    await whDialog.getByPlaceholder('https://example.com/hooks/baldsquad').fill('https://example.com/e2e-hook')
+    // 指向仅支持 GET 的接口，使测试投递稳定返回 404，便于验证失败日志与重试
+    await whDialog.getByPlaceholder('https://example.com/hooks/baldsquad').fill('http://127.0.0.1:18080/api/health')
     await whDialog.getByRole('button', { name: '保存' }).click()
     await expect(adminPage.locator('.el-message').last()).toContainText('Webhook 已创建')
-    const hookRow = adminPage.locator('.el-table__row', { hasText: 'https://example.com/e2e-hook' })
+    const hookRow = adminPage.locator('.el-table__row', { hasText: 'http://127.0.0.1:18080/api/health' })
     await expect(hookRow).toBeVisible()
+
+    // 测试投递失败后生成投递日志，可在日志弹窗中手动重试
+    await hookRow.getByRole('button', { name: '发送测试' }).click()
+    await expect(adminPage.locator('.el-message').last()).toContainText('测试通知送达失败')
+    await hookRow.getByRole('button', { name: '投递日志' }).click()
+    const logDialog = adminPage.locator('.el-dialog', { hasText: '投递日志' })
+    await expect(logDialog.locator('.el-table__row').first()).toContainText('测试通知')
+    await expect(logDialog.locator('.el-table__row').first()).toContainText('失败')
+    await logDialog.getByRole('button', { name: '立即重试' }).first().click()
+    await expect(adminPage.locator('.el-message').last()).toContainText('重试仍未成功')
+    await logDialog.locator('.el-dialog__headerbtn').click()
+    await expect(logDialog).toBeHidden()
+
     await hookRow.getByRole('button', { name: '删除' }).click()
     await adminPage.locator('.el-message-box .el-button--primary').click()
     await expect(adminPage.locator('.el-message').last()).toContainText('Webhook 已删除')

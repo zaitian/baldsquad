@@ -80,6 +80,9 @@ func CopyAll(src, dst *gorm.DB) (map[string]int64, error) {
 	if err := copyModel[models.Webhook](src, dst, counts, "webhooks"); err != nil {
 		return counts, err
 	}
+	if err := copyModel[models.WebhookDelivery](src, dst, counts, "webhook_deliveries"); err != nil {
+		return counts, err
+	}
 
 	for table := range counts {
 		if err := resetSequence(dst, table); err != nil {
