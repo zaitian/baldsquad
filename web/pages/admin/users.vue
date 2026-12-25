@@ -8,6 +8,7 @@ definePageMeta({
 
 const { api } = useApi()
 const { user: me } = useAuth()
+const { pick } = useLocale()
 const keyword = ref('')
 const appliedKeyword = ref('')
 const page = ref(1)
@@ -26,84 +27,103 @@ function search() {
   if (!keyChanged) refresh()
 }
 
-const roleLabels: Record<string, string> = {
-  student: '学员',
-  teacher: '教师',
-  assistant: '助教',
-  admin: '管理员'
-}
+const roleLabels = computed<Record<string, string>>(() => ({
+  student: pick('学员', 'Student'),
+  teacher: pick('教师', 'Teacher'),
+  assistant: pick('助教', 'Assistant'),
+  admin: pick('管理员', 'Admin')
+}))
 
 async function updateRole(row: any, nextRole: string) {
   if (!nextRole || nextRole === row.role) return
+  const nextRoleLabel = roleLabels.value[nextRole] || nextRole
   try {
-    await ElMessageBox.confirm(`确定将用户「${row.username}」的角色改为「${roleLabels[nextRole] || nextRole}」吗？`, '确认操作', { type: 'warning' })
+    await ElMessageBox.confirm(
+      pick(
+        `确定将用户「${row.username}」的角色改为「${nextRoleLabel}」吗？`,
+        `Change the role of user "${row.username}" to "${nextRoleLabel}"?`
+      ),
+      pick('确认操作', 'Confirm action'),
+      { type: 'warning' }
+    )
   } catch {
     return
   }
   try {
     await api(`/admin/users/${row.id}`, { method: 'PUT', body: { role: nextRole } })
-    ElMessage.success('用户角色已更新')
+    ElMessage.success(pick('用户角色已更新', 'User role updated'))
     await refresh()
   } catch (err) {
-    ElMessage.error(getErrorMessage(err, '操作失败'))
+    ElMessage.error(getErrorMessage(err, pick('操作失败', 'Operation failed')))
   }
 }
 
 async function toggleStatus(row: any) {
   const nextStatus = row.status === 'active' ? 'disabled' : 'active'
   const label = nextStatus === 'disabled' ? '禁用' : '启用'
+  const labelEn = nextStatus === 'disabled' ? 'disable' : 'enable'
   try {
-    await ElMessageBox.confirm(`确定${label}用户「${row.username}」吗？`, '确认操作', { type: 'warning' })
+    await ElMessageBox.confirm(
+      pick(`确定${label}用户「${row.username}」吗？`, `Are you sure you want to ${labelEn} user "${row.username}"?`),
+      pick('确认操作', 'Confirm action'),
+      { type: 'warning' }
+    )
   } catch {
     return
   }
   try {
     await api(`/admin/users/${row.id}`, { method: 'PUT', body: { status: nextStatus } })
-    ElMessage.success(nextStatus === 'disabled' ? '用户已禁用' : '用户已启用')
+    ElMessage.success(
+      nextStatus === 'disabled'
+        ? pick('用户已禁用', 'User disabled')
+        : pick('用户已启用', 'User enabled')
+    )
     await refresh()
   } catch (err) {
-    ElMessage.error(getErrorMessage(err, '操作失败'))
+    ElMessage.error(getErrorMessage(err, pick('操作失败', 'Operation failed')))
   }
 }
 
-useHead({ title: '用户管理 - BaldSquad 后台' })
+useHead({ title: () => pick('用户管理 - BaldSquad 后台', 'Users - BaldSquad Admin') })
 </script>
 
 <template>
   <div>
     <div class="admin-toolbar">
       <div>
-        <h2 style="margin: 0; font-size: 19px">用户管理</h2>
-        <p class="muted small" style="margin: 2px 0 0">共 {{ data?.total || 0 }} 位用户</p>
+        <h2 style="margin: 0; font-size: 19px">{{ pick('用户管理', 'Users') }}</h2>
+        <p class="muted small" style="margin: 2px 0 0">
+          {{ pick(`共 ${data?.total || 0} 位用户`, `${data?.total || 0} users`) }}
+        </p>
       </div>
       <div style="display: flex; gap: 10px">
         <el-input
           v-model="keyword"
-          placeholder="搜索用户名 / 邮箱"
+          :placeholder="pick('搜索用户名 / 邮箱', 'Search username / email')"
           clearable
           style="width: 220px"
           @keyup.enter="search"
           @clear="search"
         />
-        <button class="btn btn-outline" @click="search">搜索</button>
+        <button class="btn btn-outline" @click="search">{{ pick('搜索', 'Search') }}</button>
       </div>
     </div>
 
     <div class="admin-card">
       <el-table v-loading="pending" :data="data?.items || []" style="width: 100%">
         <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column label="用户" min-width="180">
+        <el-table-column :label="pick('用户', 'User')" min-width="180">
           <template #default="{ row }">
             <div style="display: flex; align-items: center; gap: 8px">
               <span class="user-avatar">{{ row.username.slice(0, 1).toUpperCase() }}</span>
               <div>
                 <div style="font-weight: 600">{{ row.username }}</div>
-                <div class="muted small">{{ row.email || '未填写邮箱' }}</div>
+                <div class="muted small">{{ row.email || pick('未填写邮箱', 'No email') }}</div>
               </div>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="角色" width="150">
+        <el-table-column :label="pick('角色', 'Role')" width="150">
           <template #default="{ row }">
             <el-tag v-if="row.id === me?.id" :type="row.role === 'admin' ? 'danger' : 'info'" size="small">
               {{ roleLabels[row.role] || row.role }}
@@ -119,26 +139,26 @@ useHead({ title: '用户管理 - BaldSquad 后台' })
             </el-select>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column :label="pick('状态', 'Status')" width="90">
           <template #default="{ row }">
             <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">
-              {{ row.status === 'active' ? '正常' : '已禁用' }}
+              {{ row.status === 'active' ? pick('正常', 'Active') : pick('已禁用', 'Disabled') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="progress_count" label="完成章节" width="100" />
-        <el-table-column prop="favorite_count" label="收藏课程" width="100" />
-        <el-table-column label="注册时间" width="170">
+        <el-table-column prop="progress_count" :label="pick('完成章节', 'Chapters done')" width="100" />
+        <el-table-column prop="favorite_count" :label="pick('收藏课程', 'Saved courses')" width="100" />
+        <el-table-column :label="pick('注册时间', 'Registered')" width="170">
           <template #default="{ row }">{{ new Date(row.created_at).toLocaleString('zh-CN', { hour12: false }) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column :label="pick('操作', 'Actions')" width="200" fixed="right">
           <template #default="{ row }">
             <template v-if="row.id !== me?.id">
               <el-button link :type="row.status === 'active' ? 'danger' : 'success'" @click="toggleStatus(row)">
-                {{ row.status === 'active' ? '禁用' : '启用' }}
+                {{ row.status === 'active' ? pick('禁用', 'Disable') : pick('启用', 'Enable') }}
               </el-button>
             </template>
-            <span v-else class="muted small">当前登录账号</span>
+            <span v-else class="muted small">{{ pick('当前登录账号', 'Current account') }}</span>
           </template>
         </el-table-column>
       </el-table>

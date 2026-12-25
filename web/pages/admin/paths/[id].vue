@@ -9,6 +9,7 @@ definePageMeta({
 const route = useRoute()
 const pathId = computed(() => String(route.params.id))
 const { api } = useApi()
+const { pick } = useLocale()
 
 const { data, pending, refresh } = await useAsyncData(
   () => `admin-path-${pathId.value}`,
@@ -39,10 +40,10 @@ async function saveCourses() {
       method: 'PUT',
       body: { course_ids: ordered.value.map((item) => item.course_id) }
     })
-    ElMessage.success('路径课程已保存')
+    ElMessage.success(pick('路径课程已保存', 'Path courses saved'))
     await refresh()
   } catch (err) {
-    ElMessage.error(getErrorMessage(err, '保存失败'))
+    ElMessage.error(getErrorMessage(err, pick('保存失败', 'Failed to save')))
   } finally {
     saving.value = false
   }
@@ -61,7 +62,11 @@ async function removeCourse(index: number) {
   const item = ordered.value[index]
   if (!item) return
   try {
-    await ElMessageBox.confirm(`确定把「${item.title}」从学习路径中移除吗？`, '移除课程', { type: 'warning' })
+    await ElMessageBox.confirm(
+      pick(`确定把「${item.title}」从学习路径中移除吗？`, `Are you sure you want to remove "${item.title}" from the learning path?`),
+      pick('移除课程', 'Remove Course'),
+      { type: 'warning' }
+    )
   } catch {
     return
   }
@@ -84,9 +89,16 @@ async function addCourse() {
   await saveCourses()
 }
 
-const levelText: Record<string, string> = { beginner: '入门', intermediate: '进阶', advanced: '高级' }
+const levelText = computed<Record<string, string>>(() => ({
+  beginner: pick('入门', 'Beginner'),
+  intermediate: pick('进阶', 'Intermediate'),
+  advanced: pick('高级', 'Advanced')
+}))
 
-useHead({ title: () => `${data.value?.path?.title || '学习路径'} - 课程编排 - BaldSquad 后台` })
+useHead({
+  title: () =>
+    `${data.value?.path?.title || pick('学习路径', 'Learning Path')} - ${pick('课程编排', 'Course Ordering')} - ${pick('BaldSquad 后台', 'BaldSquad Admin')}`
+})
 </script>
 
 <template>
@@ -94,42 +106,42 @@ useHead({ title: () => `${data.value?.path?.title || '学习路径'} - 课程编
     <div class="admin-toolbar">
       <div>
         <div class="breadcrumb" style="margin-bottom: 6px">
-          <NuxtLink to="/admin/paths">学习路径</NuxtLink>
+          <NuxtLink to="/admin/paths">{{ pick('学习路径', 'Learning Paths') }}</NuxtLink>
           <span>/</span>
-          <span>{{ data?.path?.title || '课程编排' }}</span>
+          <span>{{ data?.path?.title || pick('课程编排', 'Course Ordering') }}</span>
         </div>
-        <h2 style="margin: 0; font-size: 19px">{{ data?.path?.title }} · 课程编排</h2>
+        <h2 style="margin: 0; font-size: 19px">{{ data?.path?.title }} · {{ pick('课程编排', 'Course Ordering') }}</h2>
         <p class="muted small" style="margin: 2px 0 0">
           <span class="level-badge" :class="`level-${data?.path?.level}`">{{ levelText[data?.path?.level] || data?.path?.level }}</span>
-          · 共 {{ ordered.length }} 门课程，使用 ↑ ↓ 调整学习顺序（调整后自动保存）
+          · {{ pick(`共 ${ordered.length} 门课程，使用 ↑ ↓ 调整学习顺序（调整后自动保存）`, `${ordered.length} courses, use ↑ ↓ to reorder (saved automatically)`) }}
         </p>
       </div>
       <div style="display: flex; gap: 10px; flex-wrap: wrap">
         <NuxtLink v-if="data?.path?.slug" :to="`/path/${data.path.slug}`" target="_blank" class="btn btn-outline">
-          前台查看路径 ↗
+          {{ pick('前台查看路径 ↗', 'View Path ↗') }}
         </NuxtLink>
       </div>
     </div>
 
-    <StateBlock v-if="pending" type="loading" title="正在加载路径课程…" />
+    <StateBlock v-if="pending" type="loading" :title="pick('正在加载路径课程…', 'Loading path courses…')" />
 
     <template v-else>
       <div class="admin-card" style="margin-bottom: 20px">
         <div class="admin-toolbar">
           <div>
-            <h3 style="margin: 0; font-size: 16px">添加课程</h3>
-            <p class="muted small" style="margin: 2px 0 0">选择一门课程加入路径末尾，可在下方调整顺序</p>
+            <h3 style="margin: 0; font-size: 16px">{{ pick('添加课程', 'Add Course') }}</h3>
+            <p class="muted small" style="margin: 2px 0 0">{{ pick('选择一门课程加入路径末尾，可在下方调整顺序', 'Pick a course to append to the path; you can reorder it below') }}</p>
           </div>
           <div style="display: flex; gap: 10px; flex-wrap: wrap">
-            <el-select v-model="addCourseId" placeholder="选择要添加的课程" style="width: 260px" filterable>
+            <el-select v-model="addCourseId" :placeholder="pick('选择要添加的课程', 'Select a course to add')" style="width: 260px" filterable>
               <el-option
                 v-for="opt in availableOptions"
                 :key="opt.id"
-                :label="`${opt.title}（${opt.chapter_count} 章${opt.status === 'published' ? '' : ' · 草稿'}）`"
+                :label="pick(`${opt.title}（${opt.chapter_count} 章${opt.status === 'published' ? '' : ' · 草稿'}）`, `${opt.title} (${opt.chapter_count} chapters${opt.status === 'published' ? '' : ' · Draft'})`)"
                 :value="opt.id"
               />
             </el-select>
-            <button class="btn btn-primary" :disabled="!addCourseId || saving" @click="addCourse">+ 添加到路径</button>
+            <button class="btn btn-primary" :disabled="!addCourseId || saving" @click="addCourse">{{ pick('+ 添加到路径', '+ Add to Path') }}</button>
           </div>
         </div>
 
@@ -140,19 +152,19 @@ useHead({ title: () => `${data.value?.path?.title || '学习路径'} - 课程编
               <div class="path-course-title">
                 <span style="font-weight: 600">{{ item.title }}</span>
                 <el-tag size="small" :type="item.status === 'published' ? 'success' : 'info'">
-                  {{ item.status === 'published' ? '已发布' : '草稿' }}
+                  {{ item.status === 'published' ? pick('已发布', 'Published') : pick('草稿', 'Draft') }}
                 </el-tag>
               </div>
-              <div class="muted small">{{ item.slug }} · {{ item.chapter_count }} 个章节</div>
+              <div class="muted small">{{ item.slug }} · {{ pick(`${item.chapter_count} 个章节`, `${item.chapter_count} chapters`) }}</div>
             </div>
             <div style="display: flex; gap: 6px; flex-shrink: 0">
-              <button class="btn btn-outline btn-sm" :disabled="index === 0 || saving" @click="moveCourse(index, -1)">↑ 上移</button>
-              <button class="btn btn-outline btn-sm" :disabled="index === ordered.length - 1 || saving" @click="moveCourse(index, 1)">↓ 下移</button>
-              <button class="btn btn-ghost btn-sm" :disabled="saving" @click="removeCourse(index)">移除</button>
+              <button class="btn btn-outline btn-sm" :disabled="index === 0 || saving" @click="moveCourse(index, -1)">{{ pick('↑ 上移', '↑ Move Up') }}</button>
+              <button class="btn btn-outline btn-sm" :disabled="index === ordered.length - 1 || saving" @click="moveCourse(index, 1)">{{ pick('↓ 下移', '↓ Move Down') }}</button>
+              <button class="btn btn-ghost btn-sm" :disabled="saving" @click="removeCourse(index)">{{ pick('移除', 'Remove') }}</button>
             </div>
           </div>
         </div>
-        <div v-else class="empty-state" style="padding: 24px">路径中还没有课程，请从上方选择课程添加</div>
+        <div v-else class="empty-state" style="padding: 24px">{{ pick('路径中还没有课程，请从上方选择课程添加', 'No courses in this path yet. Select a course above to add it.') }}</div>
       </div>
     </template>
   </div>
