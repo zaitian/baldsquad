@@ -84,6 +84,16 @@ func (h *Handler) SubmitQuiz(c *gin.Context) {
 		score = correct * 100 / valid
 	}
 	h.recordEvent(c, eventQuizSubmit, chapterID, int64(score), "", req.VisitorID)
+	if user != nil {
+		h.emitWebhook("quiz.submitted", gin.H{
+			"user_id":    user.ID,
+			"username":   user.Username,
+			"chapter_id": chapterID,
+			"total":      valid,
+			"correct":    correct,
+			"score":      score,
+		})
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"total":   valid,
 		"correct": correct,

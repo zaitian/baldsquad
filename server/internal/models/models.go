@@ -231,6 +231,7 @@ type APIToken struct {
 	Name       string     `gorm:"size:64;not null" json:"name"`
 	Prefix     string     `gorm:"size:16" json:"prefix"`
 	TokenHash  string     `gorm:"size:128;uniqueIndex;not null" json:"-"`
+	Scopes     string     `gorm:"size:255" json:"-"`
 	LastUsedAt *time.Time `json:"last_used_at"`
 	CreatedAt  time.Time  `json:"created_at"`
 }

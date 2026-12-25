@@ -34,6 +34,7 @@ func (h *Handler) MarkProgress(c *gin.Context) {
 		completed = *req.Completed
 	}
 	var progress models.Progress
+	wasCompleted := false
 	err = h.DB.Where("user_id = ? AND chapter_id = ?", user.ID, chapter.ID).First(&progress).Error
 	if isNotFound(err) {
 		progress = models.Progress{UserID: user.ID, ChapterID: chapter.ID, Completed: completed}
@@ -45,12 +46,52 @@ func (h *Handler) MarkProgress(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "保存学习进度失败")
 		return
 	} else {
+		wasCompleted = progress.Completed
 		if err := h.DB.Model(&progress).Updates(map[string]any{"completed": completed, "updated_at": time.Now()}).Error; err != nil {
 			fail(c, http.StatusInternalServerError, "保存学习进度失败")
 			return
 		}
 	}
+	if completed && !wasCompleted {
+		h.emitWebhook("chapter.completed", gin.H{
+			"user_id":       user.ID,
+			"username":      user.Username,
+			"chapter_id":    chapter.ID,
+			"chapter_title": chapter.Title,
+			"course_id":     chapter.CourseID,
+		})
+		h.emitCourseCompletedIfDone(user, chapter.CourseID)
+	}
 	c.JSON(http.StatusOK, gin.H{"chapter_id": chapter.ID, "completed": completed})
+}
+
+// emitCourseCompletedIfDone fires course.completed when the user has completed
+// every published chapter of the course.
+func (h *Handler) emitCourseCompletedIfDone(user *models.User, courseID uint) {
+	var total int64
+	h.DB.Model(&models.Chapter{}).Where("course_id = ? AND status = ?", courseID, "published").Count(&total)
+	if total == 0 {
+		return
+	}
+	var done int64
+	h.DB.Table("progresses").
+		Joins("JOIN chapters ON chapters.id = progresses.chapter_id").
+		Where("progresses.user_id = ? AND progresses.completed = ? AND chapters.course_id = ? AND chapters.status = ?", user.ID, true, courseID, "published").
+		Count(&done)
+	if done < total {
+		return
+	}
+	var course models.Course
+	if err := h.DB.First(&course, courseID).Error; err != nil {
+		return
+	}
+	h.emitWebhook("course.completed", gin.H{
+		"user_id":      user.ID,
+		"username":     user.Username,
+		"course_id":    course.ID,
+		"course_title": course.Title,
+		"course_slug":  course.Slug,
+	})
 }
 
 func (h *Handler) ToggleFavorite(c *gin.Context) {

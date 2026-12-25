@@ -82,6 +82,21 @@ func HashAPIToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+const contextAPITokenScopes = "api_token_scopes"
+
+// ParseStoredScopes converts a stored comma-separated scope list into a slice.
+// Tokens created before scopes existed have an empty value and keep full access.
+func ParseStoredScopes(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return []string{"*"}
+	}
+	scopes, ok := NormalizeScopes([]string{raw})
+	if !ok {
+		return []string{ScopeRead}
+	}
+	return scopes
+}
+
 // OptionalAuth attaches the authenticated user when a valid JWT or personal API
 // token (Authorization: Bearer bs_... or X-API-Key) is present.
 func OptionalAuth(secret string, db *gorm.DB) gin.HandlerFunc {
@@ -105,6 +120,7 @@ func OptionalAuth(secret string, db *gorm.DB) gin.HandlerFunc {
 					var user models.User
 					if err := db.First(&user, apiToken.UserID).Error; err == nil && user.Status == "active" {
 						c.Set("user", &user)
+						c.Set(contextAPITokenScopes, ParseStoredScopes(apiToken.Scopes))
 						now := time.Now()
 						db.Model(&models.APIToken{}).Where("id = ?", apiToken.ID).Update("last_used_at", now)
 					}

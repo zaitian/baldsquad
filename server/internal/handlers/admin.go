@@ -600,6 +600,9 @@ func (h *Handler) AdminCreateChapter(c *gin.Context) {
 	if err := snapshotChapter(h.DB, chapter.ID, currentUser(c), "创建章节"); err != nil {
 		slog.Warn("记录章节初始版本失败", "chapter_id", chapter.ID, "error", err)
 	}
+	if chapter.Status == "published" {
+		h.emitChapterPublished(&chapter, user)
+	}
 	c.JSON(http.StatusCreated, gin.H{"chapter": chapter})
 }
 
@@ -638,6 +641,7 @@ func (h *Handler) AdminUpdateChapter(c *gin.Context) {
 		badRequest(c, "该课程下已存在相同 Slug 的章节")
 		return
 	}
+	previousStatus := chapter.Status
 	if err := h.DB.Model(&chapter).Updates(map[string]any{
 		"title": req.Title, "slug": req.Slug, "summary": req.Summary,
 		"content": req.Content, "sort": req.Sort, "status": req.Status,
@@ -647,6 +651,12 @@ func (h *Handler) AdminUpdateChapter(c *gin.Context) {
 	}
 	if err := snapshotChapter(h.DB, chapter.ID, currentUser(c), "保存章节"); err != nil {
 		slog.Warn("记录章节版本失败", "chapter_id", chapter.ID, "error", err)
+	}
+	if req.Status == "published" && previousStatus != "published" {
+		chapter.Title = req.Title
+		chapter.Slug = req.Slug
+		chapter.Status = req.Status
+		h.emitChapterPublished(&chapter, user)
 	}
 	c.JSON(http.StatusOK, gin.H{"chapter": req})
 }

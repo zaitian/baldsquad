@@ -11,9 +11,10 @@ import (
 func RegisterRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config) {
 	h := NewHandler(db, cfg)
 	api := r.Group("/api")
-	api.Use(middleware.OptionalAuth(cfg.JWTSecret, db))
+	api.Use(middleware.OptionalAuth(cfg.JWTSecret, db), middleware.RequireAPITokenScope())
 
 	api.GET("/health", h.Health)
+	api.GET("/docs", h.PublicDocs)
 
 	api.POST("/auth/register", h.Register)
 	api.POST("/auth/login", h.Login)

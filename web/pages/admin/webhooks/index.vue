@@ -9,12 +9,36 @@ definePageMeta({
 const { api } = useApi()
 
 const { data, pending, refresh } = await useAsyncData('admin-webhooks', () => api<any>('/admin/webhooks'))
-const eventOptions = computed(() => data.value?.events || ['comment.created', 'chapter.published', 'user.registered'])
-const eventLabels: Record<string, string> = {
+const { data: docs } = await useAsyncData('admin-webhooks-docs', () => api<any>('/docs'))
+const fallbackEvents = [
+  'user.registered',
+  'comment.created',
+  'comment.replied',
+  'chapter.published',
+  'chapter.completed',
+  'course.completed',
+  'quiz.submitted'
+]
+const fallbackEventLabels: Record<string, string> = {
+  'user.registered': '用户注册',
   'comment.created': '评论发表',
+  'comment.replied': '评论回复',
   'chapter.published': '章节发布',
-  'user.registered': '用户注册'
+  'chapter.completed': '章节完成',
+  'course.completed': '课程完成',
+  'quiz.submitted': '测验提交'
 }
+const eventOptions = computed(() => {
+  const listed = (docs.value?.webhook_events || []).map((item: any) => item.event)
+  return listed.length ? listed : fallbackEvents
+})
+const eventLabels = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = { ...fallbackEventLabels }
+  for (const item of docs.value?.webhook_events || []) {
+    if (item.event) map[item.event] = item.description
+  }
+  return map
+})
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -115,7 +139,7 @@ function deliveryTagType(status: string) {
 }
 
 function deliveryEventLabel(event: string) {
-  return event === 'test' ? '测试通知' : eventLabels[event] || event
+  return event === 'test' ? '测试通知' : eventLabels.value[event] || event
 }
 
 function formatTime(value: string | null) {

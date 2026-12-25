@@ -23,11 +23,9 @@ import (
 	"baldsquad/server/internal/models"
 )
 
-var allowedWebhookEvents = []string{"comment.created", "chapter.published", "user.registered"}
-
 func isAllowedWebhookEvent(event string) bool {
-	for _, e := range allowedWebhookEvents {
-		if e == event {
+	for _, e := range webhookEventDocs {
+		if e.Event == event {
 			return true
 		}
 	}
@@ -423,6 +421,23 @@ func (h *Handler) AdminRetryWebhookDelivery(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"delivery":  webhookDeliveryRow(&delivery),
 		"delivered": delivery.Status == "success",
+	})
+}
+
+// emitChapterPublished fires chapter.published when a chapter becomes publicly available.
+func (h *Handler) emitChapterPublished(chapter *models.Chapter, operator *models.User) {
+	var operatorID *uint
+	username := ""
+	if operator != nil {
+		operatorID = &operator.ID
+		username = operator.Username
+	}
+	h.emitWebhook("chapter.published", gin.H{
+		"chapter_id": chapter.ID,
+		"title":      chapter.Title,
+		"slug":       chapter.Slug,
+		"course_id":  chapter.CourseID,
+		"operator":   gin.H{"id": operatorID, "username": username},
 	})
 }
 

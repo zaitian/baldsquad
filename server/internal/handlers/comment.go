@@ -152,6 +152,21 @@ func (h *Handler) CreateComment(c *gin.Context) {
 		"user":       gin.H{"id": user.ID, "username": user.Username},
 		"link":       h.commentLink(chapter.ID, comment.ID),
 	})
+	if comment.ParentID != nil {
+		var replyToID uint
+		if comment.ReplyToUserID != nil {
+			replyToID = *comment.ReplyToUserID
+		}
+		h.emitWebhook("comment.replied", gin.H{
+			"comment_id": comment.ID,
+			"parent_id":  *comment.ParentID,
+			"chapter_id": chapter.ID,
+			"content":    truncateRunes(comment.Content, 120),
+			"user":       gin.H{"id": user.ID, "username": user.Username},
+			"reply_to":   gin.H{"id": replyToID, "username": comment.ReplyToUsername},
+			"link":       h.commentLink(chapter.ID, comment.ID),
+		})
+	}
 
 	c.JSON(http.StatusCreated, gin.H{"comment": commentRow(&comment)})
 }

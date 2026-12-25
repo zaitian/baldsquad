@@ -80,6 +80,7 @@ func (h *Handler) Sitemap(c *gin.Context) {
 		{"path": "/", "lastmod": latest},
 		{"path": "/courses"},
 		{"path": "/paths"},
+		{"path": "/developers"},
 	}
 	items = append(staticPages, items...)
 

@@ -135,19 +135,59 @@ test.describe('M4 平台化能力', () => {
     await page.goto('/me')
     await waitForHydration(page)
     await page.getByRole('button', { name: /开放 API/ }).click()
+    // 默认只读令牌：可读取，但写入学习进度会被拒绝
     await page.getByPlaceholder('令牌名称，例如：CI 脚本 / 个人自动化').fill('E2E 令牌')
+    await expect(page.locator('.token-scope-option', { hasText: 'read' })).toBeVisible()
     await page.getByRole('button', { name: '创建令牌' }).click()
     const tokenEl = page.locator('.token-new code')
     await expect(tokenEl).toBeVisible()
     const token = (await tokenEl.textContent())?.trim() || ''
     expect(token.startsWith('bs_')).toBeTruthy()
     await expect(page.locator('.token-item', { hasText: 'E2E 令牌' })).toBeVisible()
+    await expect(page.locator('.token-item', { hasText: 'E2E 令牌' }).locator('.token-scope-tag').first()).toHaveText('read')
 
-    // 令牌可用于调用受保护 API
+    // 令牌可用于调用受保护 API，只读令牌不能执行写操作
     const apiRes = await request.get('/api/me/learning', { headers: { Authorization: `Bearer ${token}` } })
     expect(apiRes.status()).toBe(200)
+    const forbiddenRes = await request.post('/api/chapters/1/progress', {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { completed: true }
+    })
+    expect(forbiddenRes.status()).toBe(403)
+
+    // 创建带学习写权限的令牌，可写入学习进度
+    await page.getByPlaceholder('令牌名称，例如：CI 脚本 / 个人自动化').fill('E2E 学习令牌')
+    await page.locator('.token-scope-option', { hasText: 'learning:write' }).locator('input').check()
+    await page.getByRole('button', { name: '创建令牌' }).click()
+    const scopedToken = (await tokenEl.textContent())?.trim() || ''
+    expect(scopedToken.startsWith('bs_')).toBeTruthy()
+    const progressRes = await request.post('/api/chapters/1/progress', {
+      headers: { Authorization: `Bearer ${scopedToken}` },
+      data: { completed: true }
+    })
+    expect(progressRes.status()).toBe(200)
+
+    // 开发者文档页展示权限范围、接口与 Webhook 事件
+    await page.goto('/developers')
+    await waitForHydration(page)
+    await expect(page.locator('h1')).toContainText('开发者文档')
+    await expect(page.locator('.dev-table', { hasText: 'learning:write' }).first()).toBeVisible()
+    await expect(page.locator('.dev-table', { hasText: 'user.registered' }).first()).toBeVisible()
+    await expect(page.locator('.dev-table', { hasText: 'chapter.completed' }).first()).toBeVisible()
 
     // 撤销令牌
+    await page.goto('/me')
+    await waitForHydration(page)
+    await page.getByRole('button', { name: /开放 API/ }).click()
+    await expect(page.locator('.token-item', { hasText: 'E2E 学习令牌' })).toBeVisible()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.locator('.token-item', { hasText: 'E2E 学习令牌' }).getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('.token-item', { hasText: 'E2E 学习令牌' })).toHaveCount(0)
+    const scopedRevokedRes = await request.post('/api/chapters/1/progress', {
+      headers: { Authorization: `Bearer ${scopedToken}` },
+      data: { completed: true }
+    })
+    expect(scopedRevokedRes.status()).toBe(401)
     page.once('dialog', (dialog) => dialog.accept())
     await page.locator('.token-item', { hasText: 'E2E 令牌' }).getByRole('button', { name: '撤销' }).click()
     await expect(page.locator('.token-item', { hasText: 'E2E 令牌' })).toHaveCount(0)

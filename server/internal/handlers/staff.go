@@ -145,10 +145,8 @@ func (h *Handler) AdminApproveChapter(c *gin.Context) {
 	}
 	now := time.Now()
 	operatorName := ""
-	var operatorID *uint
 	if operator != nil {
 		operatorName = operator.Username
-		operatorID = &operator.ID
 	}
 	if err := h.DB.Model(&chapter).Updates(map[string]any{
 		"status":      "published",
@@ -162,13 +160,7 @@ func (h *Handler) AdminApproveChapter(c *gin.Context) {
 	if err := snapshotChapter(h.DB, chapter.ID, operator, "审核通过"); err != nil {
 		slog.Warn("记录审核通过版本失败", "chapter_id", chapter.ID, "error", err)
 	}
-	h.emitWebhook("chapter.published", gin.H{
-		"chapter_id": chapter.ID,
-		"title":      chapter.Title,
-		"slug":       chapter.Slug,
-		"course_id":  chapter.CourseID,
-		"operator":   gin.H{"id": operatorID, "username": operatorName},
-	})
+	h.emitChapterPublished(&chapter, operator)
 	c.JSON(http.StatusOK, gin.H{"chapter": gin.H{"id": chapter.ID, "status": "published", "review_note": note, "reviewed_by": operatorName, "reviewed_at": now}})
 }
 

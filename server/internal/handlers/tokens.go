@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -22,20 +23,29 @@ func generateAPIToken() string {
 	return "bs_" + hex.EncodeToString(buf)
 }
 
+func apiTokenRow(t *models.APIToken) gin.H {
+	scopes := middleware.ParseStoredScopes(t.Scopes)
+	if len(scopes) == 1 && scopes[0] == "*" {
+		scopes = middleware.ScopeCatalog
+	}
+	return gin.H{
+		"id":           t.ID,
+		"name":         t.Name,
+		"prefix":       t.Prefix,
+		"scopes":       scopes,
+		"last_used_at": t.LastUsedAt,
+		"created_at":   t.CreatedAt,
+	}
+}
+
 // ListAPITokens lists the current user's personal access tokens (without secrets).
 func (h *Handler) ListAPITokens(c *gin.Context) {
 	user := currentUser(c)
 	var tokens []models.APIToken
 	h.DB.Where("user_id = ?", user.ID).Order("created_at desc, id desc").Find(&tokens)
 	items := make([]gin.H, 0, len(tokens))
-	for _, t := range tokens {
-		items = append(items, gin.H{
-			"id":           t.ID,
-			"name":         t.Name,
-			"prefix":       t.Prefix,
-			"last_used_at": t.LastUsedAt,
-			"created_at":   t.CreatedAt,
-		})
+	for i := range tokens {
+		items = append(items, apiTokenRow(&tokens[i]))
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -44,7 +54,8 @@ func (h *Handler) ListAPITokens(c *gin.Context) {
 func (h *Handler) CreateAPIToken(c *gin.Context) {
 	user := currentUser(c)
 	var req struct {
-		Name string `json:"name"`
+		Name   string   `json:"name"`
+		Scopes []string `json:"scopes"`
 	}
 	if !bindJSON(c, &req) {
 		return
@@ -52,6 +63,15 @@ func (h *Handler) CreateAPIToken(c *gin.Context) {
 	name, msg := validatePlainText(req.Name, "令牌名称", 40, false)
 	if msg != "" {
 		badRequest(c, msg)
+		return
+	}
+	requested := req.Scopes
+	if len(requested) == 0 {
+		requested = []string{middleware.ScopeRead}
+	}
+	scopes, ok := middleware.NormalizeScopes(requested)
+	if !ok {
+		badRequest(c, "包含不支持的权限范围")
 		return
 	}
 	var count int64
@@ -70,6 +90,7 @@ func (h *Handler) CreateAPIToken(c *gin.Context) {
 		Name:      name,
 		Prefix:    token[:11],
 		TokenHash: middleware.HashAPIToken(token),
+		Scopes:    strings.Join(scopes, ","),
 	}
 	if err := h.DB.Create(&record).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "创建令牌失败")
@@ -77,12 +98,7 @@ func (h *Handler) CreateAPIToken(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, gin.H{
 		"token": token,
-		"item": gin.H{
-			"id":         record.ID,
-			"name":       record.Name,
-			"prefix":     record.Prefix,
-			"created_at": record.CreatedAt,
-		},
+		"item":  apiTokenRow(&record),
 	})
 }
 

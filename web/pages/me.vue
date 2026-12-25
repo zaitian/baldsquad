@@ -98,13 +98,35 @@ const wrongCount = computed(() => wrongOverride.value ?? data.value?.stats?.wron
 const tokens = ref<any[]>([])
 const tokensLoaded = ref(false)
 const tokenName = ref('')
+const tokenScopes = ref<string[]>(['read'])
+const scopeCatalog = ref<Array<{ id: string; description: string }>>([])
 const creatingToken = ref(false)
 const newToken = ref('')
 const tokenError = ref('')
 const tokenSuccess = ref('')
 
+async function loadScopeCatalog() {
+  if (scopeCatalog.value.length) return
+  try {
+    const docs = await api<any>('/docs')
+    scopeCatalog.value = docs.scopes || []
+  } catch {
+    // 文档接口不可用时至少保留默认只读权限，避免阻塞令牌管理
+    scopeCatalog.value = [{ id: 'read', description: '读取公开内容与个人数据（GET / HEAD 请求）' }]
+  }
+}
+
+function selectAllScopes() {
+  tokenScopes.value = scopeCatalog.value.map((scope) => scope.id)
+}
+
+function selectReadScope() {
+  tokenScopes.value = ['read']
+}
+
 async function loadTokens() {
   try {
+    await loadScopeCatalog()
     const res = await api<any>('/me/tokens')
     tokens.value = res.items || []
     tokensLoaded.value = true
@@ -121,11 +143,16 @@ async function createToken() {
     tokenError.value = '请填写令牌名称'
     return
   }
+  if (!tokenScopes.value.length) {
+    tokenError.value = '请至少选择一个权限范围'
+    return
+  }
   creatingToken.value = true
   try {
-    const res = await api<any>('/me/tokens', { method: 'POST', body: { name } })
+    const res = await api<any>('/me/tokens', { method: 'POST', body: { name, scopes: tokenScopes.value } })
     newToken.value = res.token
     tokenName.value = ''
+    tokenScopes.value = ['read']
     tokenSuccess.value = '令牌已创建，请立即保存，仅显示这一次'
     await loadTokens()
   } catch (err) {
@@ -309,7 +336,10 @@ useHead({
         <div v-else-if="activeTab === 'tokens'" class="panel" style="margin-top: 0">
           <div class="panel-head">
             <span>🔑 个人访问令牌（开放 API）</span>
-            <span class="muted small">使用 Authorization: Bearer &lt;token&gt; 或 X-API-Key 调用 API</span>
+            <span class="muted small">
+              使用 Authorization: Bearer &lt;token&gt; 或 X-API-Key 调用 API ·
+              <NuxtLink to="/developers">开发者文档 →</NuxtLink>
+            </span>
           </div>
           <div class="panel-body">
             <div class="token-create-row">
@@ -323,6 +353,18 @@ useHead({
               <button class="btn btn-primary" :disabled="creatingToken" @click="createToken">
                 {{ creatingToken ? '创建中…' : '创建令牌' }}
               </button>
+            </div>
+            <div class="token-scopes">
+              <div class="token-scopes-head">
+                <span class="muted small">权限范围（令牌只能调用所选范围内的接口）：</span>
+                <button type="button" class="btn btn-ghost btn-sm" @click="selectAllScopes">全选</button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="selectReadScope">仅只读</button>
+              </div>
+              <label v-for="scope in scopeCatalog" :key="scope.id" class="token-scope-option">
+                <input v-model="tokenScopes" type="checkbox" :value="scope.id" />
+                <code>{{ scope.id }}</code>
+                <span class="muted small">{{ scope.description }}</span>
+              </label>
             </div>
             <p v-if="tokenError" class="form-error">{{ tokenError }}</p>
             <p v-else-if="tokenSuccess" class="small" style="color: var(--success)">{{ tokenSuccess }}</p>
@@ -339,6 +381,9 @@ useHead({
                   <div style="font-weight: 600">{{ item.name }}</div>
                   <div class="muted small">
                     前缀 <code>{{ item.prefix }}…</code> · 创建于 {{ formatTokenTime(item.created_at) }} · 最近使用：{{ formatTokenTime(item.last_used_at) }}
+                  </div>
+                  <div v-if="item.scopes?.length" class="token-scope-tags">
+                    <code v-for="scope in item.scopes" :key="scope" class="token-scope-tag">{{ scope }}</code>
                   </div>
                 </div>
                 <button class="btn btn-ghost btn-sm" @click="deleteToken(item)">撤销</button>

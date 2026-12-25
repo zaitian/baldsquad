@@ -139,6 +139,7 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
       <div class="container">
         <p><strong>{{ siteConfig.site_name || 'BaldSquad' }}</strong> · {{ t('footer.tagline') }}</p>
         <p>{{ siteConfig.footer_text }}</p>
+        <p class="small"><NuxtLink to="/developers">开发者文档（开放 API / Webhooks）</NuxtLink></p>
       </div>
     </footer>
   </div>

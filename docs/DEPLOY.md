@@ -175,14 +175,25 @@ BASE_URL=http://127.0.0.1:18080 CONCURRENCY=10 REQUESTS=200 bash deploy/scripts/
   curl -H "Authorization: Bearer bs_xxx" https://你的域名/api/me/learning
   curl -H "X-API-Key: bs_xxx" https://你的域名/api/me/learning
   ```
-  令牌权限与所属用户一致，撤销后立即失效
-- Webhooks（管理员）：后台「Webhooks」配置回调地址与订阅事件（`comment.created`、`chapter.published`、`user.registered`），每次投递带请求头 `X-BaldSquad-Event` 与 `X-BaldSquad-Signature: sha256=HMAC-SHA256(secret, body)`，可在页面发送测试通知并查看最近投递状态
+  创建令牌时可选择权限范围（Scope），未指定默认 `read`：
+  | Scope | 允许的操作 |
+  | --- | --- |
+  | `read` | 所有 GET / HEAD 读取请求与个人数据读取 |
+  | `learning:write` | 学习进度、收藏、笔记、测验提交、通知已读、头像 |
+  | `comment:write` | 发表与删除评论 |
+  | `run:write` | 在线运行代码 |
+  | `manage` | 访问 `/api/admin/**` 管理接口（仍受账号角色限制） |
+
+  令牌最终权限 = 账号角色权限 ∩ 令牌 scope；缺少 scope 的请求返回 403 并提示缺少的 scope 名称。访问令牌不能修改密码、退出登录或管理访问令牌本身（返回 403）。撤销后立即失效；历史令牌（未记录 scope）保持通配权限。
+- 开发者文档：公开页面 `/developers` 展示认证方式、Scope 说明、接口参考、curl / JS / Python 调用示例以及 Webhook 事件、验签与重试策略，页面数据来自 `GET /api/docs`
+- Webhooks（管理员）：后台「Webhooks」配置回调地址与订阅事件（`user.registered`、`comment.created`、`comment.replied`、`chapter.published`、`chapter.completed`、`course.completed`、`quiz.submitted`），每次投递带请求头 `X-BaldSquad-Event` 与 `X-BaldSquad-Signature: sha256=HMAC-SHA256(secret, body)`，可在页面发送测试通知并查看最近投递状态
 - Webhook 重试队列与投递日志：
   - 每次事件推送都会在 `webhook_deliveries` 表生成一条投递记录；投递失败后按指数退避自动重试（默认 30s 起步、每次翻倍、上限 1800s、最多 5 次），成功（2xx）即停止，达到上限标记为 `failed` 且不再自动重试
   - 后台 Webhooks 列表展示各回调的「待重试」数量；点击「投递日志」可按状态（待重试 / 成功 / 失败）筛选查看每次投递的事件、尝试次数、响应状态、耗时、错误信息与下次重试时间，并可「立即重试」（重置尝试次数并同步投递一次）
   - 相关环境变量：`WEBHOOK_MAX_ATTEMPTS`（默认 5）、`WEBHOOK_RETRY_BASE_SECONDS`（默认 30）、`WEBHOOK_RETRY_MAX_SECONDS`（默认 1800）、`WEBHOOK_TIMEOUT_SECONDS`（默认 5，单次请求超时）、`WEBHOOK_POLL_SECONDS`（默认 5，重试队列扫描间隔）
   - 回调地址长期不可用不会阻塞业务请求（投递在后台协程与队列中执行）；「发送测试」为同步测试，不进入自动重试队列
-- 目前开放 API 仅提供个人令牌认证方式（复用现有 REST 接口），Webhook 单次投递超时默认 5 秒
+- Webhook 事件说明：`comment.replied` 仅回复评论时触发；`chapter.completed` / `course.completed` 在用户首次完成章节 / 完成课程全部已发布章节时触发；`course.completed` 要求课程至少有 1 个已发布章节；`quiz.submitted` 仅登录用户提交测验时触发（游客不触发）
+- 目前开放 API 复用现有 REST 接口，Webhook 单次投递超时默认 5 秒
 
 ### 本地开发（非 Docker）
 
