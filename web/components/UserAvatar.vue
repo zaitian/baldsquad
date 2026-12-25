@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { pick } = useLocale()
+
 const props = withDefaults(
   defineProps<{
     user?: { username?: string; avatar?: string } | null
@@ -20,7 +22,7 @@ const label = computed(() => avatar.value || (props.user?.username || '?').slice
     :src="avatar"
     class="user-avatar avatar-img"
     :class="`avatar-${size}`"
-    :alt="`${user?.username || '用户'}的头像`"
+    :alt="pick(`${user?.username || '用户'}的头像`, `${user?.username || 'User'}'s avatar`)"
   />
   <span v-else class="user-avatar" :class="`avatar-${size}`">{{ label }}</span>
 </template>

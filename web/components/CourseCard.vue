@@ -13,11 +13,13 @@ const props = defineProps<{
   }
 }>()
 
-const levelText: Record<string, string> = {
-  beginner: '入门',
-  intermediate: '进阶',
-  advanced: '高级'
-}
+const { pick } = useLocale()
+
+const levelText = computed<Record<string, string>>(() => ({
+  beginner: pick('入门', 'Beginner'),
+  intermediate: pick('进阶', 'Intermediate'),
+  advanced: pick('高级', 'Advanced')
+}))
 
 const coverIsImage = computed(() => !!props.course.cover && /^https?:\/\//.test(props.course.cover))
 const imageFailed = ref(false)
@@ -45,7 +47,7 @@ const coverEmoji = computed(() => {
       <p class="course-summary">{{ course.summary }}</p>
       <div class="course-meta">
         <span class="level-badge" :class="`level-${course.level}`">{{ levelText[course.level] || course.level }}</span>
-        <span>{{ course.chapter_count }} 章节</span>
+        <span>{{ pick(`${course.chapter_count} 章节`, `${course.chapter_count} lessons`) }}</span>
         <span v-if="course.category?.name">· {{ course.category.name }}</span>
       </div>
       <div v-if="course.tags?.length" class="course-meta mt-2">

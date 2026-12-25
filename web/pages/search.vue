@@ -2,7 +2,7 @@
 const route = useRoute()
 const router = useRouter()
 const { api } = useApi()
-const { t } = useLocale()
+const { t, pick } = useLocale()
 
 const q = computed(() => String(route.query.q || '').trim())
 const type = computed(() => {
@@ -20,19 +20,19 @@ watch(q, (value) => {
   input.value = value
 })
 
-const levelOptions = [
-  { value: 'beginner', label: '入门' },
-  { value: 'intermediate', label: '进阶' },
-  { value: 'advanced', label: '高级' }
-]
-const typeOptions = [
-  { value: 'all', label: '全部' },
-  { value: 'course', label: '课程' },
-  { value: 'chapter', label: '章节' }
-]
+const levelOptions = computed(() => [
+  { value: 'beginner', label: pick('入门', 'Beginner') },
+  { value: 'intermediate', label: pick('进阶', 'Intermediate') },
+  { value: 'advanced', label: pick('高级', 'Advanced') }
+])
+const typeOptions = computed(() => [
+  { value: 'all', label: pick('全部', 'All') },
+  { value: 'course', label: pick('课程', 'Courses') },
+  { value: 'chapter', label: pick('章节', 'Chapters') }
+])
 
 function levelLabel(value: string) {
-  return levelOptions.find((item) => item.value === value)?.label || value
+  return levelOptions.value.find((item) => item.value === value)?.label || value
 }
 
 const { data: categories } = await useAsyncData('search-categories', () => api<any>('/categories'))
@@ -76,8 +76,10 @@ function applyFilters(next: { type?: string; category?: string; level?: string }
 }
 
 useSeo({
-  title: () => (q.value ? `搜索：${q.value} - BaldSquad` : '搜索 - BaldSquad'),
-  description: () => (q.value ? `在 BaldSquad 搜索「${q.value}」相关的课程与章节` : '搜索 BaldSquad 课程与教程章节'),
+  title: () => (q.value ? pick(`搜索：${q.value} - BaldSquad`, `Search: ${q.value} - BaldSquad`) : pick('搜索 - BaldSquad', 'Search - BaldSquad')),
+  description: () => (q.value
+    ? pick(`在 BaldSquad 搜索「${q.value}」相关的课程与章节`, `Search BaldSquad courses and chapters for “${q.value}”`)
+    : pick('搜索 BaldSquad 课程与教程章节', 'Search BaldSquad courses and tutorial chapters')),
   path: () => (q.value ? `/search?q=${encodeURIComponent(q.value)}` : '/search'),
   noindex: true
 })
@@ -122,22 +124,22 @@ useSeo({
             </button>
           </div>
           <div class="search-filter-selects">
-            <select class="form-input search-select" :value="category" aria-label="按分类筛选" @change="applyFilters({ category: ($event.target as HTMLSelectElement).value })">
-              <option value="">全部分类</option>
+            <select class="form-input search-select" :value="category" :aria-label="pick('按分类筛选', 'Filter by category')" @change="applyFilters({ category: ($event.target as HTMLSelectElement).value })">
+              <option value="">{{ pick('全部分类', 'All categories') }}</option>
               <option v-for="item in categories?.items || []" :key="item.slug" :value="item.slug">{{ item.name }}</option>
             </select>
-            <select class="form-input search-select" :value="level" aria-label="按难度筛选" @change="applyFilters({ level: ($event.target as HTMLSelectElement).value })">
-              <option value="">全部难度</option>
+            <select class="form-input search-select" :value="level" :aria-label="pick('按难度筛选', 'Filter by level')" @change="applyFilters({ level: ($event.target as HTMLSelectElement).value })">
+              <option value="">{{ pick('全部难度', 'All levels') }}</option>
               <option v-for="option in levelOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
             </select>
           </div>
         </div>
 
-        <StateBlock v-if="pending" type="loading" title="搜索中…" />
+        <StateBlock v-if="pending" type="loading" :title="pick('搜索中…', 'Searching…')" />
         <template v-else-if="data">
           <p class="muted mb-4 search-meta">
             {{ t('search.found', { q, total: data.total }) }}
-            <span class="muted small">· 耗时 {{ data.took_ms }} ms</span>
+            <span class="muted small">· {{ pick(`耗时 ${data.took_ms} ms`, `took ${data.took_ms} ms`) }}</span>
           </p>
 
           <template v-if="data.courses.length">
@@ -149,7 +151,7 @@ useSeo({
                 <div class="search-course-meta">
                   <span class="tag">{{ course.category?.name }}</span>
                   <span class="tag">{{ levelLabel(course.level) }}</span>
-                  <span class="muted small">{{ course.chapter_count }} 章</span>
+                  <span class="muted small">{{ pick(`${course.chapter_count} 章`, `${course.chapter_count} lessons`) }}</span>
                 </div>
               </NuxtLink>
             </div>

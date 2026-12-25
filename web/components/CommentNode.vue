@@ -24,6 +24,7 @@ const props = defineProps<{
 defineEmits<{ reply: [comment: CommentItem]; remove: [comment: CommentItem] }>()
 
 const { user, isAdmin } = useAuth()
+const { pick } = useLocale()
 
 const children = computed(() => props.childrenMap.get(props.comment.id) || [])
 const nestedClass = computed(() => (props.depth > 0 ? `comment-nested comment-depth-${Math.min(props.depth, 3)}` : ''))
@@ -46,15 +47,15 @@ function formatTime(value: string) {
     <div class="comment-main">
       <div class="comment-head">
         <span class="comment-author">{{ comment.user.username }}</span>
-        <span v-if="comment.user.role === 'admin'" class="tag tag-admin">管理员</span>
+        <span v-if="comment.user.role === 'admin'" class="tag tag-admin">{{ pick('管理员', 'Admin') }}</span>
         <span class="comment-time">{{ formatTime(comment.created_at) }}</span>
       </div>
       <div class="comment-content">
-        <span v-if="comment.reply_to_username" class="comment-reply-to">回复 @{{ comment.reply_to_username }}：</span>{{ comment.content }}
+        <span v-if="comment.reply_to_username" class="comment-reply-to">{{ pick('回复', 'Reply to') }} @{{ comment.reply_to_username }}{{ pick('：', ': ') }}</span>{{ comment.content }}
       </div>
       <div class="comment-actions">
-        <button v-if="user" @click="$emit('reply', comment)">回复</button>
-        <button v-if="canDelete(comment)" @click="$emit('remove', comment)">删除</button>
+        <button v-if="user" @click="$emit('reply', comment)">{{ pick('回复', 'Reply') }}</button>
+        <button v-if="canDelete(comment)" @click="$emit('remove', comment)">{{ pick('删除', 'Delete') }}</button>
       </div>
 
       <div v-if="children.length" class="comment-children">

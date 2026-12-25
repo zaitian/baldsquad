@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { pick } = useLocale()
+
 const props = withDefaults(defineProps<{
   type?: 'loading' | 'empty' | 'error'
   icon?: string
@@ -21,7 +23,7 @@ const resolvedIcon = computed(() => props.icon || defaultIcons[props.type] || ''
   <div class="state-block" :class="[`state-${type}`, { compact }]" role="status" aria-live="polite">
     <template v-if="type === 'loading'">
       <span class="state-spinner" aria-hidden="true"></span>
-      <div class="state-text">{{ title || '加载中…' }}</div>
+      <div class="state-text">{{ title || pick('加载中…', 'Loading…') }}</div>
     </template>
     <template v-else>
       <div class="state-icon" aria-hidden="true">{{ resolvedIcon }}</div>

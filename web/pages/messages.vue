@@ -5,6 +5,7 @@ definePageMeta({
 
 const { api } = useApi()
 const { user } = useAuth()
+const { pick } = useLocale()
 const { unreadCount, refreshUnread, setUnread } = useNotifications()
 
 const filter = ref<'all' | 'unread'>('all')
@@ -37,7 +38,7 @@ async function markRead(item: any) {
     setUnread(res.unread_count)
     if (filter.value === 'unread') await refresh()
   } catch (err) {
-    window.alert(getErrorMessage(err, '操作失败'))
+    window.alert(getErrorMessage(err, pick('操作失败', 'Operation failed')))
   }
 }
 
@@ -47,7 +48,7 @@ async function markAllRead() {
     setUnread(res.unread_count ?? 0)
     await refresh()
   } catch (err) {
-    window.alert(getErrorMessage(err, '操作失败'))
+    window.alert(getErrorMessage(err, pick('操作失败', 'Operation failed')))
   }
 }
 
@@ -57,20 +58,20 @@ async function remove(item: any) {
     setUnread(res.unread_count ?? unreadCount.value)
     await refresh()
   } catch (err) {
-    window.alert(getErrorMessage(err, '删除消息失败'))
+    window.alert(getErrorMessage(err, pick('删除消息失败', 'Failed to delete message')))
   }
 }
 
 function typeMeta(type: string) {
   switch (type) {
     case 'reply':
-      return { label: '回复', icon: '💬' }
+      return { label: pick('回复', 'Reply'), icon: '💬' }
     case 'mention':
-      return { label: '@提及', icon: '📣' }
+      return { label: pick('@提及', '@Mention'), icon: '📣' }
     case 'audit':
-      return { label: '审核通知', icon: '🛡️' }
+      return { label: pick('审核通知', 'Moderation'), icon: '🛡️' }
     default:
-      return { label: '通知', icon: '🔔' }
+      return { label: pick('通知', 'Notification'), icon: '🔔' }
   }
 }
 
@@ -82,7 +83,7 @@ function formatTime(value: string) {
 }
 
 useHead({
-  title: '我的消息 - BaldSquad',
+  title: () => `${pick('我的消息', 'Messages')} - BaldSquad`,
   meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 })
 </script>
@@ -91,21 +92,21 @@ useHead({
   <div>
     <div class="page-head">
       <div class="container">
-        <h1 class="page-title">我的消息</h1>
-        <p class="page-desc">回复提醒、@ 提及与审核通知（未读 {{ unreadCount }} 条）</p>
+        <h1 class="page-title">{{ pick('我的消息', 'Messages') }}</h1>
+        <p class="page-desc">{{ pick(`回复提醒、@ 提及与审核通知（未读 ${unreadCount} 条）`, `Replies, @ mentions and moderation notices (${unreadCount} unread)`) }}</p>
       </div>
     </div>
 
     <div class="container section">
       <div class="filter-bar messages-toolbar">
-        <button class="filter-chip" :class="{ active: filter === 'all' }" @click="setFilter('all')">全部消息</button>
+        <button class="filter-chip" :class="{ active: filter === 'all' }" @click="setFilter('all')">{{ pick('全部消息', 'All messages') }}</button>
         <button class="filter-chip" :class="{ active: filter === 'unread' }" @click="setFilter('unread')">
-          未读消息{{ unreadCount ? `（${unreadCount}）` : '' }}
+          {{ pick('未读消息', 'Unread') }}{{ unreadCount ? pick(`（${unreadCount}）`, ` (${unreadCount})`) : '' }}
         </button>
-        <button class="btn btn-outline btn-sm" :disabled="!unreadCount" @click="markAllRead">全部标为已读</button>
+        <button class="btn btn-outline btn-sm" :disabled="!unreadCount" @click="markAllRead">{{ pick('全部标为已读', 'Mark all as read') }}</button>
       </div>
 
-      <StateBlock v-if="pending" type="loading" title="正在加载消息…" />
+      <StateBlock v-if="pending" type="loading" :title="pick('正在加载消息…', 'Loading messages…')" />
 
       <div v-else-if="data?.items?.length" class="panel messages-panel" style="margin-top: 0">
         <div v-for="item in data.items" :key="item.id" class="message-item" :class="{ unread: !item.read }">
@@ -118,16 +119,16 @@ useHead({
             </div>
             <div class="message-content">{{ item.content }}</div>
             <div class="message-actions">
-              <NuxtLink v-if="item.link" :to="item.link" class="message-link" @click="markRead(item)">查看详情 →</NuxtLink>
-              <button v-if="!item.read" @click="markRead(item)">标为已读</button>
-              <button @click="remove(item)">删除</button>
+              <NuxtLink v-if="item.link" :to="item.link" class="message-link" @click="markRead(item)">{{ pick('查看详情 →', 'View details →') }}</NuxtLink>
+              <button v-if="!item.read" @click="markRead(item)">{{ pick('标为已读', 'Mark as read') }}</button>
+              <button @click="remove(item)">{{ pick('删除', 'Delete') }}</button>
             </div>
           </div>
         </div>
         <div v-if="(data.total || 0) > pageSize" class="pagination" style="padding: 12px">
-          <button class="btn btn-outline btn-sm" :disabled="page <= 1" @click="page--">上一页</button>
-          <span class="muted small">第 {{ page }} 页</span>
-          <button class="btn btn-outline btn-sm" :disabled="page * pageSize >= (data.total || 0)" @click="page++">下一页</button>
+          <button class="btn btn-outline btn-sm" :disabled="page <= 1" @click="page--">{{ pick('上一页', 'Previous') }}</button>
+          <span class="muted small">{{ pick(`第 ${page} 页`, `Page ${page}`) }}</span>
+          <button class="btn btn-outline btn-sm" :disabled="page * pageSize >= (data.total || 0)" @click="page++">{{ pick('下一页', 'Next') }}</button>
         </div>
       </div>
 
@@ -135,8 +136,8 @@ useHead({
         v-else
         type="empty"
         icon="🔔"
-        :title="filter === 'unread' ? '没有未读消息' : '还没有消息'"
-        description="当有人回复你的评论或 @ 你时，会在这里提醒你"
+        :title="filter === 'unread' ? pick('没有未读消息', 'No unread messages') : pick('还没有消息', 'No messages yet')"
+        :description="pick('当有人回复你的评论或 @ 你时，会在这里提醒你', 'You will be notified here when someone replies to you or mentions you')"
       />
     </div>
   </div>

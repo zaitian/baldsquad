@@ -26,8 +26,17 @@ test.describe('M4 平台化能力', () => {
     await page.reload()
     await waitForHydration(page)
     await expect(page.locator('.nav')).toContainText('All Courses')
+
+    // 前台其他页面也随语言切换为英文
+    await page.goto('/courses')
+    await waitForHydration(page)
+    await expect(page.locator('h1.page-title')).toContainText('All Courses')
+    await expect(page.locator('.filter-chip').first()).toContainText('All categories')
+    await page.goto('/developers')
+    await waitForHydration(page)
+    await expect(page.locator('h1')).toContainText('Developer Docs')
     await page.locator('.lang-switch').click()
-    await expect(page.locator('.nav')).toContainText('首页')
+    await expect(page.locator('.nav')).toContainText('全部课程')
 
     // 管理员配置站点公告与主题预设
     await login(page, ADMIN.account, ADMIN.password)

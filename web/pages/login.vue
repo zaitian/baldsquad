@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const route = useRoute()
 const { login, user } = useAuth()
-const { t } = useLocale()
+const { t, pick } = useLocale()
 
 const form = reactive({ account: '', password: '' })
 const loading = ref(false)
@@ -10,7 +10,7 @@ const error = ref('')
 async function submit() {
   error.value = ''
   if (!form.account.trim() || !form.password) {
-    error.value = '请输入账号和密码'
+    error.value = pick('请输入账号和密码', 'Please enter your account and password')
     return
   }
   loading.value = true
@@ -19,7 +19,7 @@ async function submit() {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await navigateTo(redirect)
   } catch (err) {
-    error.value = getErrorMessage(err, '登录失败，请检查账号和密码')
+    error.value = getErrorMessage(err, pick('登录失败，请检查账号和密码', 'Sign in failed, please check your account and password'))
   } finally {
     loading.value = false
   }
@@ -30,7 +30,7 @@ if (user.value) {
 }
 
 useHead({
-  title: '登录 - BaldSquad',
+  title: () => `${pick('登录', 'Sign in')} - BaldSquad`,
   meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 })
 </script>
@@ -59,7 +59,7 @@ useHead({
       <div class="auth-foot">
         {{ t('auth.noAccount') }}<NuxtLink to="/register">{{ t('auth.goRegister') }}</NuxtLink>
       </div>
-      <div class="auth-foot" style="margin-top: 8px; color: var(--text-muted)">演示管理员账号：admin / admin123456</div>
+      <div class="auth-foot" style="margin-top: 8px; color: var(--text-muted)">{{ pick('演示管理员账号：admin / admin123456', 'Demo admin account: admin / admin123456') }}</div>
     </div>
   </div>
 </template>

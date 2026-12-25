@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { api } = useApi()
-const { t } = useLocale()
+const { t, pick } = useLocale()
 const { siteConfig } = useSiteConfig()
 const { data, error, pending, refresh } = await useAsyncData('home', () => api<any>('/home'))
 const { data: pathsData } = await useAsyncData('home-paths', () => api<any>('/paths'))
@@ -71,7 +71,7 @@ useSeo({
     </section>
 
     <section v-else-if="error" class="container section">
-      <StateBlock type="error" :title="t('home.loadError')" description="请确认后端服务已启动后重试">
+      <StateBlock type="error" :title="t('home.loadError')" :description="pick('请确认后端服务已启动后重试', 'Please make sure the backend service is running and try again')">
         <template #action>
           <button type="button" class="btn btn-outline" @click="refresh()">{{ t('home.retry') }}</button>
         </template>
@@ -97,7 +97,7 @@ useSeo({
             <div class="category-icon">{{ cat.icon || '📚' }}</div>
             <h3 class="category-name">{{ cat.name }}</h3>
             <p class="category-desc">{{ cat.description }}</p>
-            <span class="category-count">{{ cat.course_count }} 门课程 →</span>
+            <span class="category-count">{{ pick(`${cat.course_count} 门课程 →`, `${cat.course_count} courses →`) }}</span>
           </NuxtLink>
         </div>
       </section>
@@ -117,13 +117,13 @@ useSeo({
               <div>
                 <h3 class="path-title">{{ path.title }}</h3>
                 <div class="course-meta">
-                  <span>{{ path.course_count }} 门课程</span>
-                  <span>· {{ path.total_chapters }} 个章节</span>
+                  <span>{{ pick(`${path.course_count} 门课程`, `${path.course_count} courses`) }}</span>
+                  <span>· {{ pick(`${path.total_chapters} 个章节`, `${path.total_chapters} lessons`) }}</span>
                 </div>
               </div>
             </div>
             <p class="path-summary">{{ path.summary }}</p>
-            <span class="section-more">查看路径 →</span>
+            <span class="section-more">{{ pick('查看路径 →', 'View path →') }}</span>
           </NuxtLink>
         </div>
       </section>
@@ -132,14 +132,14 @@ useSeo({
         <div class="section-head">
           <div>
             <h2 class="section-title">{{ t('home.recommendedTitle') }}</h2>
-            <p class="section-desc">从零开始的系统化学习路径</p>
+            <p class="section-desc">{{ pick('从零开始的系统化学习路径', 'Structured learning paths that start from scratch') }}</p>
           </div>
-          <NuxtLink to="/courses" class="section-more">更多课程 →</NuxtLink>
+          <NuxtLink to="/courses" class="section-more">{{ pick('更多课程 →', 'More courses →') }}</NuxtLink>
         </div>
         <div v-if="data.courses.length" class="course-grid">
           <CourseCard v-for="course in data.courses" :key="course.id" :course="course" />
         </div>
-        <StateBlock v-else type="empty" title="还没有课程" description="请先到后台同步或创建课程" />
+        <StateBlock v-else type="empty" :title="pick('还没有课程', 'No courses yet')" :description="pick('请先到后台同步或创建课程', 'Sync or create courses in the admin panel first')" />
       </section>
     </template>
   </div>

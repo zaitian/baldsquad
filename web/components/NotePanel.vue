@@ -5,6 +5,7 @@ const props = defineProps<{
 }>()
 
 const { api } = useApi()
+const { pick } = useLocale()
 const notes = ref(props.initial || '')
 const saving = ref(false)
 const saved = ref(false)
@@ -26,7 +27,7 @@ async function save() {
     saved.value = true
     setTimeout(() => { saved.value = false }, 2500)
   } catch (err) {
-    error.value = getErrorMessage(err, '保存笔记失败')
+    error.value = getErrorMessage(err, pick('保存笔记失败', 'Failed to save note'))
   } finally {
     saving.value = false
   }
@@ -36,21 +37,21 @@ async function save() {
 <template>
   <div class="panel">
     <div class="panel-head">
-      <span>📝 我的笔记</span>
-      <span class="muted small">仅自己可见</span>
+      <span>📝 {{ pick('我的笔记', 'My Notes') }}</span>
+      <span class="muted small">{{ pick('仅自己可见', 'Private to you') }}</span>
     </div>
     <div class="panel-body">
       <textarea
         v-model="notes"
         class="editor-textarea"
-        placeholder="记录这一节的重点、疑问或心得…"
+        :placeholder="pick('记录这一节的重点、疑问或心得…', 'Write down key points, questions or thoughts for this lesson…')"
       ></textarea>
       <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 12px; gap: 12px">
         <span v-if="error" class="form-error" style="margin: 0">{{ error }}</span>
-        <span v-else-if="saved" class="small" style="color: var(--success)">笔记已保存 ✓</span>
-        <span v-else class="muted small">最多 20000 字</span>
+        <span v-else-if="saved" class="small" style="color: var(--success)">{{ pick('笔记已保存 ✓', 'Note saved ✓') }}</span>
+        <span v-else class="muted small">{{ pick('最多 20000 字', 'Up to 20,000 characters') }}</span>
         <button class="btn btn-primary btn-sm" :disabled="saving" @click="save">
-          {{ saving ? '保存中…' : '保存笔记' }}
+          {{ saving ? pick('保存中…', 'Saving…') : pick('保存笔记', 'Save note') }}
         </button>
       </div>
     </div>

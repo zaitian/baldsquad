@@ -107,14 +107,15 @@ export function buildOrganizationJsonLd(siteUrl: string): JsonLdObject {
   }
 }
 
-export function courseLevelLabel(level?: string): string {
+export function courseLevelLabel(level?: string, locale: 'zh' | 'en' = 'zh'): string {
+  const en = locale === 'en'
   switch (level) {
     case 'beginner':
-      return '入门'
+      return en ? 'Beginner' : '入门'
     case 'intermediate':
-      return '进阶'
+      return en ? 'Intermediate' : '进阶'
     case 'advanced':
-      return '高级'
+      return en ? 'Advanced' : '高级'
     default:
       return level || ''
   }

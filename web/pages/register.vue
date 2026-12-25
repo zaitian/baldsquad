@@ -1,36 +1,36 @@
 <script setup lang="ts">
 const { register, user } = useAuth()
-const { t } = useLocale()
+const { t, pick, locale } = useLocale()
 
 const form = reactive({ username: '', email: '', password: '', confirm: '' })
 const loading = ref(false)
 const error = ref('')
 const touched = reactive({ username: false, email: false, password: false, confirm: false })
 
-const strength = computed(() => passwordStrength(form.password))
+const strength = computed(() => passwordStrength(form.password, locale.value))
 
 const fieldErrors = computed(() => {
   const errors: Record<string, string> = {}
   const username = form.username.trim()
   if (!username) {
-    errors.username = '请输入用户名'
+    errors.username = pick('请输入用户名', 'Please enter a username')
   } else if (username.length < 3 || username.length > 32) {
-    errors.username = '用户名长度需要在 3-32 个字符之间'
+    errors.username = pick('用户名长度需要在 3-32 个字符之间', 'Username must be 3–32 characters long')
   }
   if (form.email.trim() && !isValidEmail(form.email.trim())) {
-    errors.email = '邮箱格式不正确，例如 name@example.com'
+    errors.email = pick('邮箱格式不正确，例如 name@example.com', 'Invalid email format, e.g. name@example.com')
   }
   if (!form.password) {
-    errors.password = '请输入密码'
+    errors.password = pick('请输入密码', 'Please enter a password')
   } else if (form.password.length < 6) {
-    errors.password = '密码至少需要 6 个字符'
+    errors.password = pick('密码至少需要 6 个字符', 'Password must be at least 6 characters')
   } else if (form.password.length > 64) {
-    errors.password = '密码不能超过 64 个字符'
+    errors.password = pick('密码不能超过 64 个字符', 'Password cannot exceed 64 characters')
   }
   if (!form.confirm) {
-    errors.confirm = '请再次输入密码'
+    errors.confirm = pick('请再次输入密码', 'Please enter the password again')
   } else if (form.confirm !== form.password) {
-    errors.confirm = '两次输入的密码不一致'
+    errors.confirm = pick('两次输入的密码不一致', 'Passwords do not match')
   }
   return errors
 })
@@ -44,7 +44,7 @@ async function submit() {
   touched.password = true
   touched.confirm = true
   if (!formValid.value) {
-    error.value = Object.values(fieldErrors.value)[0] || '请检查表单填写'
+    error.value = Object.values(fieldErrors.value)[0] || pick('请检查表单填写', 'Please check the form')
     return
   }
   loading.value = true
@@ -56,7 +56,7 @@ async function submit() {
     })
     await navigateTo('/')
   } catch (err) {
-    error.value = getErrorMessage(err, '注册失败，请稍后再试')
+    error.value = getErrorMessage(err, pick('注册失败，请稍后再试', 'Registration failed, please try again later'))
   } finally {
     loading.value = false
   }
@@ -67,7 +67,7 @@ if (user.value) {
 }
 
 useHead({
-  title: '注册 - BaldSquad',
+  title: () => `${pick('注册', 'Sign up')} - BaldSquad`,
   meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 })
 </script>
@@ -115,7 +115,7 @@ useHead({
             class="form-input"
             :class="{ invalid: touched.password && fieldErrors.password }"
             type="password"
-            placeholder="至少 6 个字符"
+            :placeholder="pick('至少 6 个字符', 'At least 6 characters')"
             autocomplete="new-password"
             @blur="touched.password = true"
           />
@@ -127,7 +127,7 @@ useHead({
               {{ strength.label }} · {{ strength.hint }}
             </span>
           </div>
-          <p v-else class="form-hint">至少 6 个字符，建议混合字母、数字与符号</p>
+          <p v-else class="form-hint">{{ pick('至少 6 个字符，建议混合字母、数字与符号', 'At least 6 characters; mix letters, numbers and symbols') }}</p>
           <p v-if="touched.password && fieldErrors.password" class="form-field-error">{{ fieldErrors.password }}</p>
         </div>
         <div class="form-field">

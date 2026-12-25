@@ -20,16 +20,25 @@ export function useLocale() {
     setLocale(locale.value === 'zh' ? 'en' : 'zh')
   }
 
-  function t(key: MessageKey | string, params?: Record<string, string | number>): string {
-    const dict = messages[locale.value] || messages.zh
-    let text = (dict as Record<string, string>)[key] ?? (messages.zh as Record<string, string>)[key] ?? key
-    if (params) {
-      for (const [name, value] of Object.entries(params)) {
-        text = text.replaceAll(`{${name}}`, String(value))
-      }
+  function fillParams(text: string, params?: Record<string, string | number>): string {
+    if (!params) return text
+    for (const [name, value] of Object.entries(params)) {
+      text = text.replaceAll(`{${name}}`, String(value))
     }
     return text
   }
 
-  return { locale, setLocale, toggleLocale, t }
+  function t(key: MessageKey | string, params?: Record<string, string | number>): string {
+    const dict = messages[locale.value] || messages.zh
+    const text = (dict as Record<string, string>)[key] ?? (messages.zh as Record<string, string>)[key] ?? key
+    return fillParams(text, params)
+  }
+
+  // pick returns the English text when the interface language is English,
+  // otherwise the Chinese text. Used for page-local strings.
+  function pick(zh: string, en: string, params?: Record<string, string | number>): string {
+    return fillParams(locale.value === 'en' ? en : zh, params)
+  }
+
+  return { locale, setLocale, toggleLocale, t, pick }
 }

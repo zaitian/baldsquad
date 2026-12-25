@@ -21,6 +21,7 @@ interface QuizStats {
 
 const props = defineProps<{ quizzes: Quiz[]; chapterId?: number; stats?: QuizStats }>()
 const { api } = useApi()
+const { pick } = useLocale()
 const { getVisitorId, trackQuizStart } = useAnalytics()
 const started = ref(false)
 const historyStats = ref({
@@ -65,7 +66,7 @@ function choose(quiz: Quiz, index: number) {
 async function submit() {
   error.value = ''
   if (!allAnswered.value) {
-    error.value = '请先完成所有题目再提交'
+    error.value = pick('请先完成所有题目再提交', 'Please answer all questions before submitting')
     return
   }
   submitting.value = true
@@ -90,7 +91,7 @@ async function submit() {
       records: [{ score: res.score, created_at: new Date().toISOString() }, ...historyStats.value.records].slice(0, 5)
     }
   } catch (err) {
-    error.value = getErrorMessage(err, '提交失败，请稍后再试')
+    error.value = getErrorMessage(err, pick('提交失败，请稍后再试', 'Submission failed, please try again later'))
   } finally {
     submitting.value = false
   }
@@ -123,11 +124,11 @@ function optionClass(quiz: Quiz, index: number) {
 <template>
   <div class="panel">
     <div class="panel-head">
-      <span>🧩 本节练习</span>
+      <span>🧩 {{ pick('本节练习', 'Practice Quiz') }}</span>
       <span class="muted small">
-        共 {{ quizzes.length }} 题
+        {{ pick(`共 ${quizzes.length} 题`, `${quizzes.length} questions`) }}
         <template v-if="historyStats.attempts">
-          · 已作答 {{ historyStats.attempts }} 次 · 历史最佳 {{ historyStats.best_score }} 分
+          {{ pick(`· 已作答 ${historyStats.attempts} 次 · 历史最佳 ${historyStats.best_score} 分`, `· ${historyStats.attempts} attempts · best ${historyStats.best_score}%`) }}
         </template>
       </span>
     </div>
@@ -154,7 +155,9 @@ function optionClass(quiz: Quiz, index: number) {
         class="quiz-explain"
         :class="results[quiz.id].correct ? 'ok' : 'bad'"
       >
-        <strong>{{ results[quiz.id].correct ? '回答正确 ✓' : `回答错误 ✗ 正确答案：${letters[results[quiz.id].correct_answer]}` }}</strong>
+        <strong>{{ results[quiz.id].correct
+          ? pick('回答正确 ✓', 'Correct ✓')
+          : pick(`回答错误 ✗ 正确答案：${letters[results[quiz.id].correct_answer]}`, `Incorrect ✗ Correct answer: ${letters[results[quiz.id].correct_answer]}`) }}</strong>
         <div v-if="results[quiz.id].explanation" style="margin-top: 4px">{{ results[quiz.id].explanation }}</div>
       </div>
     </div>
@@ -162,21 +165,21 @@ function optionClass(quiz: Quiz, index: number) {
     <div class="quiz-foot">
       <div>
         <span v-if="error" class="form-error" style="margin: 0">{{ error }}</span>
-        <span v-else-if="submitted" class="quiz-score">得分：{{ score }} 分（答对 {{ correctCount }} / {{ quizzes.length }} 题）</span>
-        <span v-else class="muted small">选择每题的答案后提交</span>
+        <span v-else-if="submitted" class="quiz-score">{{ pick(`得分：${score} 分（答对 ${correctCount} / ${quizzes.length} 题）`, `Score: ${score}% (${correctCount} / ${quizzes.length} correct)`) }}</span>
+        <span v-else class="muted small">{{ pick('选择每题的答案后提交', 'Choose an answer for each question, then submit') }}</span>
       </div>
       <div style="display: flex; gap: 8px">
-        <button v-if="submitted" class="btn btn-outline btn-sm" @click="reset">重新作答</button>
+        <button v-if="submitted" class="btn btn-outline btn-sm" @click="reset">{{ pick('重新作答', 'Try again') }}</button>
         <button v-else class="btn btn-primary btn-sm" :disabled="submitting" @click="submit">
-          {{ submitting ? '提交中…' : '提交答案' }}
+          {{ submitting ? pick('提交中…', 'Submitting…') : pick('提交答案', 'Submit answers') }}
         </button>
       </div>
     </div>
 
     <div v-if="historyStats.records.length" class="quiz-history">
-      <span class="muted small">最近作答：</span>
+      <span class="muted small">{{ pick('最近作答：', 'Recent attempts:') }}</span>
       <span v-for="(record, index) in historyStats.records.slice(0, 3)" :key="index" class="tag">
-        {{ record.score }} 分 · {{ new Date(record.created_at).toLocaleString('zh-CN', { hour12: false }) }}
+        {{ pick(`${record.score} 分`, `${record.score}%`) }} · {{ new Date(record.created_at).toLocaleString('zh-CN', { hour12: false }) }}
       </span>
     </div>
   </div>

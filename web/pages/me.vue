@@ -5,6 +5,7 @@ definePageMeta({
 
 const { api } = useApi()
 const { user, changePassword } = useAuth()
+const { pick, locale } = useLocale()
 const activeTab = ref<'progress' | 'favorites' | 'notes' | 'wrong' | 'tokens'>('progress')
 const wrongOverride = ref<number | null>(null)
 
@@ -20,9 +21,9 @@ async function setAvatar(avatar: string) {
   try {
     const res = await api<any>('/me/avatar', { method: 'PUT', body: { avatar } })
     if (res?.user) user.value = res.user
-    avatarSuccess.value = avatar ? '头像已更新' : '头像已移除'
+    avatarSuccess.value = avatar ? pick('头像已更新', 'Avatar updated') : pick('头像已移除', 'Avatar removed')
   } catch (err) {
-    avatarError.value = getErrorMessage(err, '更新头像失败')
+    avatarError.value = getErrorMessage(err, pick('更新头像失败', 'Failed to update avatar'))
   } finally {
     avatarSaving.value = false
   }
@@ -40,9 +41,9 @@ async function uploadAvatar(event: Event) {
     form.append('file', file)
     const res = await api<any>('/me/avatar/upload', { method: 'POST', body: form })
     if (res?.user) user.value = res.user
-    avatarSuccess.value = '头像已更新'
+    avatarSuccess.value = pick('头像已更新', 'Avatar updated')
   } catch (err) {
-    avatarError.value = getErrorMessage(err, '上传头像失败')
+    avatarError.value = getErrorMessage(err, pick('上传头像失败', 'Failed to upload avatar'))
   } finally {
     avatarSaving.value = false
     input.value = ''
@@ -53,25 +54,25 @@ const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 const passwordSaving = ref(false)
 const passwordError = ref('')
 const passwordSuccess = ref('')
-const strength = computed(() => passwordStrength(passwordForm.newPassword))
+const strength = computed(() => passwordStrength(passwordForm.newPassword, locale.value))
 
 async function submitPassword() {
   passwordError.value = ''
   passwordSuccess.value = ''
   if (!passwordForm.oldPassword || !passwordForm.newPassword) {
-    passwordError.value = '请填写原密码和新密码'
+    passwordError.value = pick('请填写原密码和新密码', 'Please enter your current and new password')
     return
   }
   if (passwordForm.newPassword.length < 6) {
-    passwordError.value = '新密码至少需要 6 个字符'
+    passwordError.value = pick('新密码至少需要 6 个字符', 'New password must be at least 6 characters')
     return
   }
   if (passwordForm.newPassword === passwordForm.oldPassword) {
-    passwordError.value = '新密码不能与原密码相同'
+    passwordError.value = pick('新密码不能与原密码相同', 'New password must be different from the current one')
     return
   }
   if (passwordForm.newPassword !== passwordForm.confirm) {
-    passwordError.value = '两次输入的新密码不一致'
+    passwordError.value = pick('两次输入的新密码不一致', 'The new passwords do not match')
     return
   }
   passwordSaving.value = true
@@ -80,9 +81,9 @@ async function submitPassword() {
     passwordForm.oldPassword = ''
     passwordForm.newPassword = ''
     passwordForm.confirm = ''
-    passwordSuccess.value = '密码修改成功，其他设备上的登录已失效'
+    passwordSuccess.value = pick('密码修改成功，其他设备上的登录已失效', 'Password changed; sessions on other devices have been signed out')
   } catch (err) {
-    passwordError.value = getErrorMessage(err, '修改密码失败')
+    passwordError.value = getErrorMessage(err, pick('修改密码失败', 'Failed to change password'))
   } finally {
     passwordSaving.value = false
   }
@@ -124,6 +125,19 @@ function selectReadScope() {
   tokenScopes.value = ['read']
 }
 
+const scopeDescriptionEn: Record<string, string> = {
+  read: 'Read public content and personal data (GET / HEAD requests)',
+  'learning:write': 'Write learning activity: progress, favorites, notes, quiz submission, notifications and avatar',
+  'comment:write': 'Post and delete comments',
+  'run:write': 'Run code online (POST /api/run)',
+  manage: 'Access admin APIs (/api/admin/**); still limited by your account role'
+}
+
+function scopeDescription(scope: { id: string; description: string }) {
+  if (locale.value !== 'en') return scope.description
+  return scopeDescriptionEn[scope.id] || scope.description
+}
+
 async function loadTokens() {
   try {
     await loadScopeCatalog()
@@ -131,7 +145,7 @@ async function loadTokens() {
     tokens.value = res.items || []
     tokensLoaded.value = true
   } catch (err) {
-    tokenError.value = getErrorMessage(err, '加载访问令牌失败')
+    tokenError.value = getErrorMessage(err, pick('加载访问令牌失败', 'Failed to load access tokens'))
   }
 }
 
@@ -140,11 +154,11 @@ async function createToken() {
   tokenSuccess.value = ''
   const name = tokenName.value.trim()
   if (!name) {
-    tokenError.value = '请填写令牌名称'
+    tokenError.value = pick('请填写令牌名称', 'Please enter a token name')
     return
   }
   if (!tokenScopes.value.length) {
-    tokenError.value = '请至少选择一个权限范围'
+    tokenError.value = pick('请至少选择一个权限范围', 'Please select at least one scope')
     return
   }
   creatingToken.value = true
@@ -153,40 +167,44 @@ async function createToken() {
     newToken.value = res.token
     tokenName.value = ''
     tokenScopes.value = ['read']
-    tokenSuccess.value = '令牌已创建，请立即保存，仅显示这一次'
+    tokenSuccess.value = pick('令牌已创建，请立即保存，仅显示这一次', 'Token created — copy it now, it will only be shown once')
     await loadTokens()
   } catch (err) {
-    tokenError.value = getErrorMessage(err, '创建令牌失败')
+    tokenError.value = getErrorMessage(err, pick('创建令牌失败', 'Failed to create token'))
   } finally {
     creatingToken.value = false
   }
 }
 
 async function deleteToken(item: any) {
-  if (!window.confirm(`确定撤销令牌「${item.name}」吗？撤销后使用该令牌的请求将立即失效。`)) return
+  const message = pick(
+    `确定撤销令牌「${item.name}」吗？撤销后使用该令牌的请求将立即失效。`,
+    `Revoke token "${item.name}"? Requests using it will fail immediately.`
+  )
+  if (!window.confirm(message)) return
   try {
     await api(`/me/tokens/${item.id}`, { method: 'DELETE' })
-    tokenSuccess.value = '令牌已撤销'
+    tokenSuccess.value = pick('令牌已撤销', 'Token revoked')
     await loadTokens()
   } catch (err) {
-    tokenError.value = getErrorMessage(err, '删除令牌失败')
+    tokenError.value = getErrorMessage(err, pick('删除令牌失败', 'Failed to delete token'))
   }
 }
 
 async function copyNewToken() {
   try {
     await navigator.clipboard.writeText(newToken.value)
-    tokenSuccess.value = '已复制到剪贴板'
+    tokenSuccess.value = pick('已复制到剪贴板', 'Copied to clipboard')
   } catch {
-    tokenError.value = '复制失败，请手动选择复制'
+    tokenError.value = pick('复制失败，请手动选择复制', 'Copy failed, please select and copy manually')
   }
 }
 
 function formatTokenTime(value: string) {
-  if (!value) return '从未使用'
+  if (!value) return pick('从未使用', 'Never used')
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return value
-  return d.toLocaleString('zh-CN', { hour12: false })
+  return d.toLocaleString(locale.value === 'en' ? 'en-US' : 'zh-CN', { hour12: false })
 }
 
 watch(activeTab, (tab) => {
@@ -194,15 +212,15 @@ watch(activeTab, (tab) => {
 })
 
 const tabs = computed(() => [
-  { key: 'progress' as const, label: '学习进度', count: data.value?.progress?.length || 0 },
-  { key: 'favorites' as const, label: '我的收藏', count: data.value?.favorites?.length || 0 },
-  { key: 'notes' as const, label: '我的笔记', count: data.value?.notes?.length || 0 },
-  { key: 'wrong' as const, label: '错题本', count: wrongCount.value },
-  { key: 'tokens' as const, label: '开放 API', count: tokens.value.length }
+  { key: 'progress' as const, label: pick('学习进度', 'Progress'), count: data.value?.progress?.length || 0 },
+  { key: 'favorites' as const, label: pick('我的收藏', 'Favorites'), count: data.value?.favorites?.length || 0 },
+  { key: 'notes' as const, label: pick('我的笔记', 'Notes'), count: data.value?.notes?.length || 0 },
+  { key: 'wrong' as const, label: pick('错题本', 'Wrong Answers'), count: wrongCount.value },
+  { key: 'tokens' as const, label: pick('开放 API', 'Open API'), count: tokens.value.length }
 ])
 
 useHead({
-  title: '学习中心 - BaldSquad',
+  title: () => `${pick('学习中心', 'My Learning')} - BaldSquad`,
   meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 })
 </script>
@@ -211,8 +229,8 @@ useHead({
   <div>
     <div class="page-head">
       <div class="container">
-        <h1 class="page-title">学习中心</h1>
-        <p class="page-desc">{{ user?.username }}，继续坚持，每天进步一点点</p>
+        <h1 class="page-title">{{ pick('学习中心', 'My Learning') }}</h1>
+        <p class="page-desc">{{ user?.username }}{{ pick('，继续坚持，每天进步一点点', ', keep going — a little progress every day') }}</p>
       </div>
     </div>
 
@@ -223,7 +241,7 @@ useHead({
             <UserAvatar :user="user" size="lg" />
             <div>
               <div class="profile-name">{{ user?.username }}</div>
-              <div class="muted small">选择表情或上传图片作为头像，会显示在评论与导航中</div>
+              <div class="muted small">{{ pick('选择表情或上传图片作为头像，会显示在评论与导航中', 'Pick an emoji or upload an image; it will show in comments and navigation') }}</div>
             </div>
           </div>
           <div class="profile-avatar-actions">
@@ -242,11 +260,11 @@ useHead({
             </div>
             <div class="avatar-buttons">
               <label class="btn btn-outline btn-sm avatar-upload-btn">
-                {{ avatarSaving ? '处理中…' : '上传头像图片' }}
+                {{ avatarSaving ? pick('处理中…', 'Processing…') : pick('上传头像图片', 'Upload avatar image') }}
                 <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden @change="uploadAvatar" />
               </label>
               <button v-if="user?.avatar" type="button" class="btn btn-ghost btn-sm" :disabled="avatarSaving" @click="setAvatar('')">
-                移除头像
+                {{ pick('移除头像', 'Remove avatar') }}
               </button>
             </div>
             <div v-if="avatarError" class="form-error">{{ avatarError }}</div>
@@ -258,19 +276,19 @@ useHead({
       <div class="stat-grid mb-4" style="margin-bottom: 24px">
         <div class="stat-card">
           <div class="value">{{ data?.stats?.completed || 0 }}</div>
-          <div class="label">已完成章节</div>
+          <div class="label">{{ pick('已完成章节', 'Completed lessons') }}</div>
         </div>
         <div class="stat-card">
           <div class="value">{{ data?.stats?.favorites || 0 }}</div>
-          <div class="label">收藏课程</div>
+          <div class="label">{{ pick('收藏课程', 'Saved courses') }}</div>
         </div>
         <div class="stat-card">
           <div class="value">{{ data?.stats?.notes || 0 }}</div>
-          <div class="label">学习笔记</div>
+          <div class="label">{{ pick('学习笔记', 'Notes') }}</div>
         </div>
         <div class="stat-card">
           <div class="value">{{ data?.stats?.quiz_correct || 0 }} / {{ data?.stats?.quiz_total || 0 }}</div>
-          <div class="label">测验答对 / 总题数</div>
+          <div class="label">{{ pick('测验答对 / 总题数', 'Quiz correct / total') }}</div>
         </div>
       </div>
 
@@ -288,14 +306,14 @@ useHead({
         </button>
       </div>
 
-      <StateBlock v-if="pending" type="loading" title="正在加载学习数据…" />
+      <StateBlock v-if="pending" type="loading" :title="pick('正在加载学习数据…', 'Loading learning data…')" />
 
       <template v-else>
         <div v-if="activeTab === 'progress' || activeTab === 'favorites'" class="panel" style="margin-top: 0">
         <template v-if="activeTab === 'progress'">
           <div class="panel-head">
-            <span>📖 学习进度</span>
-            <span class="muted small">最近完成的章节</span>
+            <span>📖 {{ pick('学习进度', 'Progress') }}</span>
+            <span class="muted small">{{ pick('最近完成的章节', 'Recently completed lessons') }}</span>
           </div>
           <div v-if="data?.progress?.length" class="chapter-list" style="border: none; box-shadow: none">
             <NuxtLink
@@ -309,24 +327,24 @@ useHead({
                 <div class="chapter-row-title">{{ item.chapter_title }}</div>
                 <div class="chapter-row-summary">{{ item.course_title }}</div>
               </div>
-              <span class="muted small">继续学习 →</span>
+              <span class="muted small">{{ pick('继续学习 →', 'Continue →') }}</span>
             </NuxtLink>
           </div>
-          <StateBlock v-else type="empty" icon="🚀" title="还没有学习记录">
-            <NuxtLink to="/courses" style="color: var(--primary)">去挑选一门课程 →</NuxtLink>
+          <StateBlock v-else type="empty" icon="🚀" :title="pick('还没有学习记录', 'No learning history yet')">
+            <NuxtLink to="/courses" style="color: var(--primary)">{{ pick('去挑选一门课程 →', 'Browse courses →') }}</NuxtLink>
           </StateBlock>
         </template>
 
         <template v-else-if="activeTab === 'favorites'">
           <div class="panel-head">
-            <span>⭐ 我的收藏</span>
-            <span class="muted small">共 {{ data?.favorites?.length || 0 }} 门</span>
+            <span>⭐ {{ pick('我的收藏', 'Favorites') }}</span>
+            <span class="muted small">{{ pick(`共 ${data?.favorites?.length || 0} 门`, `${data?.favorites?.length || 0} courses`) }}</span>
           </div>
           <div class="panel-body">
             <div v-if="data?.favorites?.length" class="course-grid">
               <CourseCard v-for="course in data.favorites" :key="course.id" :course="course" />
             </div>
-            <StateBlock v-else type="empty" icon="☆" title="还没有收藏课程" description="在课程详情页点击收藏，方便下次继续学习" />
+            <StateBlock v-else type="empty" icon="☆" :title="pick('还没有收藏课程', 'No saved courses yet')" :description="pick('在课程详情页点击收藏，方便下次继续学习', 'Bookmark courses on their detail page to continue later')" />
           </div>
         </template>
 
@@ -335,10 +353,10 @@ useHead({
         <WrongBook v-else-if="activeTab === 'wrong'" @update:count="wrongOverride = $event" />
         <div v-else-if="activeTab === 'tokens'" class="panel" style="margin-top: 0">
           <div class="panel-head">
-            <span>🔑 个人访问令牌（开放 API）</span>
+            <span>🔑 {{ pick('个人访问令牌（开放 API）', 'Personal Access Tokens (Open API)') }}</span>
             <span class="muted small">
-              使用 Authorization: Bearer &lt;token&gt; 或 X-API-Key 调用 API ·
-              <NuxtLink to="/developers">开发者文档 →</NuxtLink>
+              {{ pick('使用 Authorization: Bearer <token> 或 X-API-Key 调用 API', 'Call the API with Authorization: Bearer <token> or X-API-Key') }} ·
+              <NuxtLink to="/developers">{{ pick('开发者文档 →', 'Developer docs →') }}</NuxtLink>
             </span>
           </div>
           <div class="panel-body">
@@ -346,33 +364,33 @@ useHead({
               <input
                 v-model="tokenName"
                 class="form-input"
-                placeholder="令牌名称，例如：CI 脚本 / 个人自动化"
+                :placeholder="pick('令牌名称，例如：CI 脚本 / 个人自动化', 'Token name, e.g. CI script / personal automation')"
                 maxlength="40"
                 @keyup.enter="createToken"
               />
               <button class="btn btn-primary" :disabled="creatingToken" @click="createToken">
-                {{ creatingToken ? '创建中…' : '创建令牌' }}
+                {{ creatingToken ? pick('创建中…', 'Creating…') : pick('创建令牌', 'Create token') }}
               </button>
             </div>
             <div class="token-scopes">
               <div class="token-scopes-head">
-                <span class="muted small">权限范围（令牌只能调用所选范围内的接口）：</span>
-                <button type="button" class="btn btn-ghost btn-sm" @click="selectAllScopes">全选</button>
-                <button type="button" class="btn btn-ghost btn-sm" @click="selectReadScope">仅只读</button>
+                <span class="muted small">{{ pick('权限范围（令牌只能调用所选范围内的接口）：', 'Scopes (the token can only call APIs within the selected scopes):') }}</span>
+                <button type="button" class="btn btn-ghost btn-sm" @click="selectAllScopes">{{ pick('全选', 'Select all') }}</button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="selectReadScope">{{ pick('仅只读', 'Read only') }}</button>
               </div>
               <label v-for="scope in scopeCatalog" :key="scope.id" class="token-scope-option">
                 <input v-model="tokenScopes" type="checkbox" :value="scope.id" />
                 <code>{{ scope.id }}</code>
-                <span class="muted small">{{ scope.description }}</span>
+                <span class="muted small">{{ scopeDescription(scope) }}</span>
               </label>
             </div>
             <p v-if="tokenError" class="form-error">{{ tokenError }}</p>
             <p v-else-if="tokenSuccess" class="small" style="color: var(--success)">{{ tokenSuccess }}</p>
             <div v-if="newToken" class="token-new">
-              <div class="muted small">请立即保存以下令牌（只显示一次）：</div>
+              <div class="muted small">{{ pick('请立即保存以下令牌（只显示一次）：', 'Copy this token now (it is shown only once):') }}</div>
               <div class="token-value">
                 <code>{{ newToken }}</code>
-                <button class="btn btn-outline btn-sm" @click="copyNewToken">复制</button>
+                <button class="btn btn-outline btn-sm" @click="copyNewToken">{{ pick('复制', 'Copy') }}</button>
               </div>
             </div>
             <div v-if="tokens.length" class="token-list">
@@ -380,13 +398,13 @@ useHead({
                 <div>
                   <div style="font-weight: 600">{{ item.name }}</div>
                   <div class="muted small">
-                    前缀 <code>{{ item.prefix }}…</code> · 创建于 {{ formatTokenTime(item.created_at) }} · 最近使用：{{ formatTokenTime(item.last_used_at) }}
+                    {{ pick('前缀', 'Prefix') }} <code>{{ item.prefix }}…</code> · {{ pick('创建于', 'Created') }} {{ formatTokenTime(item.created_at) }} · {{ pick('最近使用：', 'Last used:') }} {{ formatTokenTime(item.last_used_at) }}
                   </div>
                   <div v-if="item.scopes?.length" class="token-scope-tags">
                     <code v-for="scope in item.scopes" :key="scope" class="token-scope-tag">{{ scope }}</code>
                   </div>
                 </div>
-                <button class="btn btn-ghost btn-sm" @click="deleteToken(item)">撤销</button>
+                <button class="btn btn-ghost btn-sm" @click="deleteToken(item)">{{ pick('撤销', 'Revoke') }}</button>
               </div>
             </div>
             <StateBlock
@@ -394,8 +412,8 @@ useHead({
               type="empty"
               compact
               icon="🔑"
-              title="还没有访问令牌"
-              description="创建令牌后可用于脚本、CI 或第三方工具调用 BaldSquad API"
+              :title="pick('还没有访问令牌', 'No access tokens yet')"
+              :description="pick('创建令牌后可用于脚本、CI 或第三方工具调用 BaldSquad API', 'Create a token for scripts, CI or third-party tools to call the BaldSquad API')"
             />
           </div>
         </div>
@@ -403,8 +421,8 @@ useHead({
 
       <div class="panel">
         <div class="panel-head">
-          <span>🔒 账号安全</span>
-          <span class="muted small">修改登录密码</span>
+          <span>🔒 {{ pick('账号安全', 'Account Security') }}</span>
+          <span class="muted small">{{ pick('修改登录密码', 'Change your password') }}</span>
         </div>
         <div class="panel-body">
           <div
@@ -412,16 +430,16 @@ useHead({
             class="form-error"
             style="background: #fef2f2; padding: 10px 12px; border-radius: 8px; margin-bottom: 16px"
           >
-            当前账号仍在使用初始密码，请立即修改密码以确保账号安全。
+            {{ pick('当前账号仍在使用初始密码，请立即修改密码以确保账号安全。', 'This account is still using its initial password. Please change it now to keep your account secure.') }}
           </div>
           <form style="max-width: 420px" @submit.prevent="submitPassword">
             <div class="form-field">
-              <label class="form-label" for="old-password">原密码</label>
+              <label class="form-label" for="old-password">{{ pick('原密码', 'Current password') }}</label>
               <input id="old-password" v-model="passwordForm.oldPassword" class="form-input" type="password" autocomplete="current-password" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="new-password">新密码</label>
-              <input id="new-password" v-model="passwordForm.newPassword" class="form-input" type="password" placeholder="至少 6 个字符" autocomplete="new-password" />
+              <label class="form-label" for="new-password">{{ pick('新密码', 'New password') }}</label>
+              <input id="new-password" v-model="passwordForm.newPassword" class="form-input" type="password" :placeholder="pick('至少 6 个字符', 'At least 6 characters')" autocomplete="new-password" />
               <div v-if="passwordForm.newPassword" class="password-meter">
                 <div class="password-meter-bar">
                   <span :style="{ width: `${Math.max(strength.score, 1) * 25}%`, background: strength.color }"></span>
@@ -432,13 +450,13 @@ useHead({
               </div>
             </div>
             <div class="form-field">
-              <label class="form-label" for="confirm-password">确认新密码</label>
+              <label class="form-label" for="confirm-password">{{ pick('确认新密码', 'Confirm new password') }}</label>
               <input id="confirm-password" v-model="passwordForm.confirm" class="form-input" type="password" autocomplete="new-password" />
             </div>
             <p v-if="passwordError" class="form-error">{{ passwordError }}</p>
             <p v-else-if="passwordSuccess" class="small" style="color: var(--success)">{{ passwordSuccess }}</p>
             <button type="submit" class="btn btn-primary" :disabled="passwordSaving">
-              {{ passwordSaving ? '保存中…' : '修改密码' }}
+              {{ passwordSaving ? pick('保存中…', 'Saving…') : pick('修改密码', 'Change password') }}
             </button>
           </form>
         </div>

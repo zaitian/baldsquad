@@ -4,7 +4,7 @@ const router = useRouter()
 const { user, token, fetchMe, logout, isStaff } = useAuth()
 const { unreadCount, refreshUnread, setUnread } = useNotifications()
 const { siteConfig, loadSiteConfig } = useSiteConfig()
-const { t, toggleLocale } = useLocale()
+const { t, toggleLocale, pick } = useLocale()
 const keyword = ref('')
 const menuOpen = ref(false)
 
@@ -85,7 +85,7 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
             type="button"
             class="btn btn-outline btn-sm mobile-menu-btn"
             :aria-expanded="menuOpen"
-            aria-label="打开导航菜单"
+            :aria-label="pick('打开导航菜单', 'Open navigation menu')"
             @click="menuOpen = !menuOpen"
           >
             {{ menuOpen ? '✕' : '☰' }}
@@ -96,7 +96,7 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
       <div v-if="menuOpen" class="mobile-nav-panel">
         <div class="container">
           <form class="mobile-search" @submit.prevent="submitSearch">
-            <input v-model="keyword" type="search" :placeholder="t('search.headerPlaceholder')" aria-label="搜索教程" />
+            <input v-model="keyword" type="search" :placeholder="t('search.headerPlaceholder')" :aria-label="pick('搜索教程', 'Search tutorials')" />
             <button type="submit" class="btn btn-primary btn-sm">{{ t('action.search') }}</button>
           </form>
           <nav class="mobile-nav-links">
@@ -139,7 +139,7 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
       <div class="container">
         <p><strong>{{ siteConfig.site_name || 'BaldSquad' }}</strong> · {{ t('footer.tagline') }}</p>
         <p>{{ siteConfig.footer_text }}</p>
-        <p class="small"><NuxtLink to="/developers">开发者文档（开放 API / Webhooks）</NuxtLink></p>
+        <p class="small"><NuxtLink to="/developers">{{ pick('开发者文档（开放 API / Webhooks）', 'Developer docs (Open API / Webhooks)') }}</NuxtLink></p>
       </div>
     </footer>
   </div>
