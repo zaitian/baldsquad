@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="${RUNNER_IMAGE_PREFIX:-baldsquad-runner-}"
 
 if [ "$#" -eq 0 ]; then
-  LANGS=(javascript python go java c cpp php ruby)
+  LANGS=(javascript python go java c cpp php ruby rust kotlin csharp)
 else
   LANGS=("$@")
 fi
@@ -23,6 +23,12 @@ for lang in "${LANGS[@]}"; do
   BUILD_ARGS=()
   if [ -n "${BASE_IMAGE:-}" ]; then
     BUILD_ARGS+=(--build-arg "BASE_IMAGE=${BASE_IMAGE}")
+  fi
+  if [ -n "${KOTLIN_VERSION:-}" ]; then
+    BUILD_ARGS+=(--build-arg "KOTLIN_VERSION=${KOTLIN_VERSION}")
+  fi
+  if [ -n "${KOTLIN_DOWNLOAD_URL:-}" ]; then
+    BUILD_ARGS+=(--build-arg "KOTLIN_DOWNLOAD_URL=${KOTLIN_DOWNLOAD_URL}")
   fi
   docker build "${BUILD_ARGS[@]}" -t "${PREFIX}${lang}:latest" "${SCRIPT_DIR}/${lang}"
 done

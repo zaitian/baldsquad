@@ -15,7 +15,7 @@ import (
 type localSpec struct {
 	file     string
 	requires [][]string
-	kind     string // interpreted | go | java | c | cpp
+	kind     string // interpreted | go | java | c | cpp | rust | kotlin | csharp
 }
 
 var localLanguages = map[string]localSpec{
@@ -27,6 +27,9 @@ var localLanguages = map[string]localSpec{
 	"java":       {file: "Main.java", requires: [][]string{{"javac"}, {"java"}}, kind: "java"},
 	"c":          {file: "main.c", requires: [][]string{{"gcc", "cc"}}, kind: "c"},
 	"cpp":        {file: "main.cpp", requires: [][]string{{"g++", "c++"}}, kind: "cpp"},
+	"rust":       {file: "main.rs", requires: [][]string{{"rustc"}}, kind: "rust"},
+	"kotlin":     {file: "Main.kt", requires: [][]string{{"kotlinc"}, {"java"}}, kind: "kotlin"},
+	"csharp":     {file: "main.cs", requires: [][]string{{"mcs"}, {"mono"}}, kind: "csharp"},
 }
 
 type limitedBuffer struct {
@@ -227,6 +230,12 @@ func localBuildCommands(kind string, bins []string, dir string) (buildBin string
 		return bins[0], []string{"-O0", "-o", exePath, "main.c"}, exePath, nil
 	case "cpp":
 		return bins[0], []string{"-O0", "-o", exePath, "main.cpp"}, exePath, nil
+	case "rust":
+		return bins[0], []string{"--edition", "2021", "-C", "opt-level=0", "-o", exePath, "main.rs"}, exePath, nil
+	case "kotlin":
+		return bins[0], []string{"Main.kt", "-include-runtime", "-d", "main.jar"}, bins[1], []string{"-XX:-UsePerfData", "-Xmx128m", "-jar", "main.jar"}
+	case "csharp":
+		return bins[0], []string{"-out:" + exePath, "main.cs"}, bins[1], []string{exePath}
 	}
 	return bins[0], nil, bins[0], nil
 }

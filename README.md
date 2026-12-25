@@ -10,7 +10,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 - 首页：课程分类、推荐课程、学习数据统计
 - 分类 / 课程列表：按分类、难度筛选与分页
 - 教程学习页：章节目录、Markdown 渲染、代码高亮、本页目录、上一篇 / 下一篇
-- 在线运行代码：JavaScript、Python、Go、Java、C、C++、PHP、Ruby 代码块可在浏览器中运行（按服务器可用运行时 / 沙箱镜像自动启用），带运行队列与并发限流
+- 在线运行代码：JavaScript、Python、Go、Java、C、C++、PHP、Ruby、Rust、Kotlin、C# 代码块可在浏览器中运行（按服务器可用运行时 / 沙箱镜像自动启用），带运行队列与并发限流
 - 随堂测验：选择题作答、自动判分、答案解析，展示作答次数与历史最佳成绩、最近答题记录
 - 学习路径：按路径（如「前端工程师入门」「Go 后端工程师入门」）连续学习多门课程，展示路径进度与下一步推荐，学习页标注本章在路径中的位置
 - 学习增强：错题本（答错自动收集、支持重做与移除）、学习日历与连续学习天数打卡、笔记搜索 / 按课程分组 / 导出 Markdown、章节完成后推荐相关课程
@@ -48,7 +48,7 @@ BaldSquad 是一个类似「菜鸟教程」的在线编程学习平台，面向�
 | 后端 API | Go、Gin、GORM、SQLite（默认，FTS5 全文检索）或 PostgreSQL 16+、JWT、bcrypt |
 | 数据库与性能 | SQLite / PostgreSQL 方言切换与迁移命令、进程内 TTL 缓存（后台写操作自动失效）、上传图片自动压缩、CDN 前缀、慢 SQL 日志与索引补齐 |
 | SEO | 服务端渲染 meta、canonical、Open Graph / Twitter 卡片、JSON-LD（Course / Article / BreadcrumbList）、动态 `sitemap.xml` 与 `robots.txt` |
-| 代码运行器 | 可切换：本地子进程（临时目录 + 超时）或 Docker 沙箱（只读文件系统、禁网、CPU / 内存 / 进程数限制、超时强杀），支持 JS / Python / Go / Java / C / C++ / PHP / Ruby |
+| 代码运行器 | 可切换：本地子进程（临时目录 + 超时）或 Docker 沙箱（只读文件系统、禁网、CPU / 内存 / 进程数限制、超时强杀），支持 JS / Python / Go / Java / C / C++ / PHP / Ruby / Rust / Kotlin / C# |
 | 前端 | Nuxt 3（SSR）、Vue 3、Element Plus（后台）、markdown-it、highlight.js |
 | 平台化 | 角色权限（教师 / 助教 / 管理员）+ 内容审核、站点配置与主题预设、轻量中英文 i18n、PWA（manifest + Service Worker 离线阅读）、开放 API（Scope 权限令牌 + 开发者文档）与 Webhooks（7 类事件 + 重试队列 + 投递日志） |
 | 内容管理 | Markdown 文件 + YAML Frontmatter 同步入库，也支持后台在线编辑 |
@@ -100,7 +100,7 @@ BaldSquad/
 
 - Go 1.25+（首次使用依赖时 Go 工具链会自动下载所需版本）
 - Node.js 18+、pnpm 9+
-- 可选：Node.js、Python、Go、Java、GCC/G++、PHP、Ruby 运行环境（用于「在线运行代码」本地模式，缺失的语言会自动禁用）；生产环境推荐使用 Docker 沙箱模式（见「Docker 一键部署」与 [docs/DEPLOY.md](./docs/DEPLOY.md)）
+- 可选：Node.js、Python、Go、Java、GCC/G++、PHP、Ruby、Rust、Kotlin、Mono（mcs/mono）运行环境（用于「在线运行代码」本地模式，缺失的语言会自动禁用）；生产环境推荐使用 Docker 沙箱模式（见「Docker 一键部署」与 [docs/DEPLOY.md](./docs/DEPLOY.md)）
 
 ### 1. 启动后端
 
@@ -140,7 +140,7 @@ go run .
 | `RUN_QUEUE_SIZE` | `16` | 运行任务等待队列长度，队列满时立即返回 429 |
 | `RUN_QUEUE_TIMEOUT` | `10` | 任务排队等待上限（秒），超时返回 429 |
 | `RUNNER_MODE` | `local` | 运行器模式：`local` 本地子进程 / `docker` Docker 沙箱 |
-| `RUNNER_MEMORY_MB` / `RUNNER_CPUS` / `RUNNER_PIDS_LIMIT` | `128` / `0.5` / `64` | Docker 沙箱资源限制（内存 MB、CPU 核数、进程数上限；Go 至少 256MB，Java 至少 512MB） |
+| `RUNNER_MEMORY_MB` / `RUNNER_CPUS` / `RUNNER_PIDS_LIMIT` | `128` / `0.5` / `64` | Docker 沙箱资源限制（内存 MB、CPU 核数、进程数上限；Go 至少 256MB，Java / Rust / C# 至少 512MB，Kotlin 至少 1024MB） |
 | `RUNNER_NETWORK` | `none` | Docker 沙箱网络模式，默认 `none` 禁用网络 |
 | `RUNNER_IMAGE_PREFIX` | `baldsquad-runner-` | 每语言沙箱镜像前缀（镜像名 `<前缀><语言>:latest`） |
 | `SENSITIVE_WORD_FILE` | `config/sensitive_words.txt` | 评论敏感词词库文件（每行一个词，`#` 注释，文件不存在时仅用内置词库） |
@@ -195,6 +195,7 @@ docker compose -f docker-compose.yml -f docker-compose.docker-runner.yml up -d -
 
 - 沙箱容器默认参数：只读根文件系统、临时 `tmpfs`、`--network none`、`--cap-drop ALL`、`--security-opt no-new-privileges`、内存 / CPU / 进程数限制、超时强杀并清理容器
 - 源码通过 stdin 传入容器，不在宿主机挂载任何目录；Go 镜像内置预热的只读编译缓存，编译型语言也可在秒级完成
+- 语言镜像说明：`rust` 基于 `rust:1.83-slim`，`kotlin` 基于 `eclipse-temurin:21-jdk-alpine` 并在构建时下载 Kotlin 编译器（可通过 `KOTLIN_VERSION` / `KOTLIN_DOWNLOAD_URL`（下载加速镜像）/ `BASE_IMAGE` 构建参数覆盖），`csharp` 基于 `mono:6.12`（`mcs` 编译 + `mono` 运行，支持 C# 7 语法）；Kotlin / C# 首次编译较慢，建议将 `RUN_TIMEOUT` 提高到 20-30 秒
 - 启用 `docker-compose.docker-runner.yml` 会挂载 `/var/run/docker.sock`（等价于宿主机 root 权限），请仅在需要沙箱的服务器上启用，并配合非 root 账号与独立主机
 
 **使用 PostgreSQL（可选）**：
@@ -272,7 +273,7 @@ console.log("Hello, BaldSquad!");
 ```
 ````
 
-**在线运行代码**：在代码块语言后加上 `run` 即可在教程页显示「运行」按钮，例如 `js run`、`python run`、`go run`；支持的可运行语言标记为 `js` / `javascript` / `py` / `python` / `go` / `golang` / `java` / `c` / `cpp` / `c++` / `php` / `ruby` / `rb`。
+**在线运行代码**：在代码块语言后加上 `run` 即可在教程页显示「运行」按钮，例如 `js run`、`python run`、`go run`、`rust run`、`kotlin run`、`csharp run`；支持的可运行语言标记为 `js` / `javascript` / `py` / `python` / `go` / `golang` / `java` / `c` / `cpp` / `c++` / `php` / `ruby` / `rb` / `rust` / `rs` / `kotlin` / `kt` / `kts` / `csharp` / `cs` / `c#`。
 
 修改内容后，重启后端会自动同步，也可以在后台「数据概览 → 同步 Markdown 内容」或调用 `POST /api/admin/sync-content` 手动同步。同步规则：按分类 / 课程 / 章节 slug 进行更新，不存在的文件对应的章节会被移除，后台手动创建的课程与章节不受影响。
 

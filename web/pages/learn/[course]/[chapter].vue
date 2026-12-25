@@ -124,7 +124,12 @@ const languageAlias: Record<string, string> = {
   py: 'python',
   golang: 'go',
   'c++': 'cpp',
-  rb: 'ruby'
+  rb: 'ruby',
+  rs: 'rust',
+  kt: 'kotlin',
+  kts: 'kotlin',
+  cs: 'csharp',
+  'c#': 'csharp'
 }
 
 async function runCode(block: HTMLElement, code: string, button: HTMLElement) {

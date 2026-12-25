@@ -76,6 +76,56 @@ func TestDockerArgsLanguageMemoryOverrides(t *testing.T) {
 	if !containsPair(bigJava, "--memory", "1024m") {
 		t.Errorf("expected global memory override to apply, got %v", bigJava)
 	}
+	rustArgs, err := r.dockerArgs("rust", "bs-test")
+	if err != nil {
+		t.Fatalf("dockerArgs rust: %v", err)
+	}
+	if !containsPair(rustArgs, "--memory", "512m") {
+		t.Errorf("expected rust memory override 512m, got %v", rustArgs)
+	}
+	kotlinArgs, err := r.dockerArgs("kotlin", "bs-test")
+	if err != nil {
+		t.Fatalf("dockerArgs kotlin: %v", err)
+	}
+	if !containsPair(kotlinArgs, "--memory", "1024m") {
+		t.Errorf("expected kotlin memory override 1024m, got %v", kotlinArgs)
+	}
+	csharpArgs, err := r.dockerArgs("csharp", "bs-test")
+	if err != nil {
+		t.Fatalf("dockerArgs csharp: %v", err)
+	}
+	if !containsPair(csharpArgs, "--memory", "512m") {
+		t.Errorf("expected csharp memory override 512m, got %v", csharpArgs)
+	}
+}
+
+func TestDockerArgsNewLanguageCommands(t *testing.T) {
+	r := NewDockerRunner(DockerOptions{ImagePrefix: "test-runner-"})
+	cases := []struct {
+		language string
+		image    string
+		script   string
+	}{
+		{"rust", "test-runner-rust:latest", "/tmp/build/main.rs"},
+		{"kotlin", "test-runner-kotlin:latest", "/tmp/build/Main.kt"},
+		{"csharp", "test-runner-csharp:latest", "/tmp/build/main.cs"},
+	}
+	for _, tc := range cases {
+		args, err := r.dockerArgs(tc.language, "bs-test")
+		if err != nil {
+			t.Fatalf("dockerArgs %s: %v", tc.language, err)
+		}
+		if !slices.Contains(args, tc.image) {
+			t.Errorf("expected image %s for %s, got %v", tc.image, tc.language, args)
+		}
+		if !strings.Contains(args[len(args)-1], tc.script) {
+			t.Errorf("expected script writing %s for %s, got %v", tc.script, tc.language, args)
+		}
+	}
+	kotlinArgs, _ := r.dockerArgs("kotlin", "bs-test")
+	if !containsPair(kotlinArgs, "-e", "JAVA_OPTS=-Xmx512m") {
+		t.Errorf("expected kotlin JAVA_OPTS env, got %v", kotlinArgs)
+	}
 }
 
 func TestDockerLanguageSpecsComplete(t *testing.T) {
@@ -150,6 +200,39 @@ func TestDockerRunnerRunsGo(t *testing.T) {
 	}
 	if res.Language != "go" {
 		t.Fatalf("expected normalized language go, got %q", res.Language)
+	}
+}
+
+// TestDockerRunnerRunsNewLanguages exercises Rust, Kotlin and C# sandbox images when built.
+func TestDockerRunnerRunsNewLanguages(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker CLI not installed")
+	}
+	cases := []struct {
+		language string
+		code     string
+		want     string
+		timeout  time.Duration
+	}{
+		{"rust", "fn main() {\n    println!(\"hello rust sandbox\");\n}\n", "hello rust sandbox\n", 45 * time.Second},
+		{"kotlin", "fun main() {\n    println(\"hello kotlin sandbox\")\n}\n", "hello kotlin sandbox\n", 60 * time.Second},
+		{"csharp", "using System;\nclass Program {\n    static void Main() { Console.WriteLine(\"hello csharp sandbox\"); }\n}\n", "hello csharp sandbox\n", 45 * time.Second},
+	}
+	r := NewDockerRunner(DockerOptions{})
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.language, func(t *testing.T) {
+			if !r.imageExists(tc.language) {
+				t.Skip("baldsquad-runner-" + tc.language + ":latest image not built")
+			}
+			res, err := r.Run(context.Background(), Request{Language: tc.language, Code: tc.code, Timeout: tc.timeout})
+			if err != nil {
+				t.Fatalf("docker run %s: %v", tc.language, err)
+			}
+			if res.Status != "success" || res.Stdout != tc.want {
+				t.Fatalf("unexpected %s sandbox result: %+v", tc.language, res)
+			}
+		})
 	}
 }
 

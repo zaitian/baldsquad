@@ -41,7 +41,7 @@ Nginx（可选，docker compose profile: nginx）
 | `RUN_TIMEOUT` / `RUN_CONCURRENCY` | 默认 `10` / `4` | 在线运行超时（秒）与并发上限；Docker 沙箱下编译型语言建议 `RUN_TIMEOUT=20` |
 | `RUN_QUEUE_SIZE` / `RUN_QUEUE_TIMEOUT` | 默认 `16` / `10` | 运行任务等待队列长度与排队超时（秒），队列满或排队超时返回 429 |
 | `RUNNER_MODE` | 默认 `local` | 运行器模式：`local` 本地子进程，`docker` 受限容器沙箱（公网推荐） |
-| `RUNNER_MEMORY_MB` / `RUNNER_CPUS` / `RUNNER_PIDS_LIMIT` | 默认 `128` / `0.5` / `64` | Docker 沙箱资源限制；Go 至少 256MB、Java 至少 512MB（内置覆盖） |
+| `RUNNER_MEMORY_MB` / `RUNNER_CPUS` / `RUNNER_PIDS_LIMIT` | 默认 `128` / `0.5` / `64` | Docker 沙箱资源限制；Go 至少 256MB、Java / Rust / C# 至少 512MB、Kotlin 至少 1024MB（内置覆盖） |
 | `RUNNER_NETWORK` / `RUNNER_IMAGE_PREFIX` | 默认 `none` / `baldsquad-runner-` | Docker 沙箱网络模式与每语言镜像前缀 |
 | `SENSITIVE_WORD_FILE` / `SENSITIVE_WORDS` | 默认 `config/sensitive_words.txt` / 空 | 评论敏感词词库文件（每行一个词，`#` 注释）与额外敏感词（逗号分隔），与内置词库合并生效 |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error`，输出 JSON 结构化日志 |
@@ -86,7 +86,7 @@ curl -I http://127.0.0.1:3000/
 
 - 前端：`http://127.0.0.1:3000`（管理后台 `/admin`，默认管理员为 `.env` 中的 `ADMIN_USER` / `ADMIN_PASS`）
 - API 健康检查：`GET /api/health`，数据库不可用时返回 503 且 `status=degraded`
-- 在线代码运行：默认后端镜像不包含各语言运行时，`GET /api/run/languages` 会返回 `available: false`。公网环境请使用下文的 **Docker 沙箱运行器**；本地开发环境安装对应运行时（node / python3 / go / jdk / gcc / g++ / php / ruby）后即可用 `RUNNER_MODE=local` 运行。
+- 在线代码运行：默认后端镜像不包含各语言运行时，`GET /api/run/languages` 会返回 `available: false`。公网环境请使用下文的 **Docker 沙箱运行器**；本地开发环境安装对应运行时（node / python3 / go / jdk + kotlinc / gcc / g++ / php / ruby / rustc / mcs + mono）后即可用 `RUNNER_MODE=local` 运行。
 
 ### 启用 Docker 沙箱代码运行器（公网推荐）
 
@@ -106,10 +106,15 @@ curl -fsS http://127.0.0.1:18080/api/run/languages
 
 - 只读根文件系统（`--read-only`）+ 64MB 临时 `tmpfs`（`/tmp`，仅代码与编译产物）
 - 网络禁用（`--network none`，可通过 `RUNNER_NETWORK` 调整但不建议）
-- 资源限制：内存 / swap（`RUNNER_MEMORY_MB`，Go 256MB、Java 512MB 自动提升）、CPU（`RUNNER_CPUS`）、进程数（`RUNNER_PIDS_LIMIT`）
+- 资源限制：内存 / swap（`RUNNER_MEMORY_MB`，Go 256MB、Java / Rust / C# 512MB、Kotlin 1024MB 自动提升）、CPU（`RUNNER_CPUS`）、进程数（`RUNNER_PIDS_LIMIT`）
 - 权限收紧：`--cap-drop ALL`、`--security-opt no-new-privileges`，镜像内以 UID 65534 运行
 - 超时强杀：超时后杀掉 docker CLI 并 `docker rm -f` 清理容器
 - 源码通过 stdin 传入容器，不在宿主机挂载任何目录；每次运行独立容器，运行结束即删除
+- 支持的语言镜像（`deploy/runner/<语言>/Dockerfile`）：javascript、python、go、java、c、cpp、php、ruby、rust、kotlin、csharp
+  - `rust`：`rust:1.83-slim`，`rustc --edition 2021` 直接编译运行
+  - `kotlin`：`eclipse-temurin:21-jdk-alpine` + 构建时下载 Kotlin 2.0.21 编译器（可用构建参数 `KOTLIN_VERSION`、`KOTLIN_DOWNLOAD_URL`（内网/镜像地址）与 `BASE_IMAGE` 覆盖，例如 `KOTLIN_DOWNLOAD_URL=https://ghfast.top/https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip bash deploy/runner/build.sh kotlin`），`kotlinc -include-runtime` 打包后 `java -jar` 运行
+  - `csharp`：`mono:6.12` + `mono-mcs`，`mcs` 编译后 `mono` 运行（支持 C# 7 语法，不支持顶级语句）
+  - Kotlin / C# 编译耗时较长，建议 `RUN_TIMEOUT=20`（Kotlin 首次冷启动可设为 30）
 
 > 注意：挂载 `/var/run/docker.sock` 等价于授予宿主机 root 权限，请仅在需要在线运行功能的服务器上启用，并使用独立主机 / 非 root 部署账号；更高隔离需求可替换为 gVisor / Firecracker / Judge0。
 > 后台「代码运行」页面可查看运行记录、各语言成功率与平均耗时，以及当前运行器模式。

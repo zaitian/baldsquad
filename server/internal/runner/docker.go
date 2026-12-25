@@ -77,6 +77,22 @@ var dockerLanguages = map[string]dockerSpec{
 		command: []string{"sh", "-c",
 			`mkdir -p /tmp/build && cat > /tmp/build/main.cpp && g++ -O0 -o /tmp/build/snippet /tmp/build/main.cpp && /tmp/build/snippet`},
 	},
+	"rust": {
+		memoryMB: 512,
+		command: []string{"sh", "-c",
+			`mkdir -p /tmp/build && cat > /tmp/build/main.rs && rustc --edition 2021 -C opt-level=0 -o /tmp/build/snippet /tmp/build/main.rs && /tmp/build/snippet`},
+	},
+	"kotlin": {
+		memoryMB: 1024,
+		env:      []string{"JAVA_OPTS=-Xmx512m"},
+		command: []string{"sh", "-c",
+			`mkdir -p /tmp/build && cat > /tmp/build/Main.kt && kotlinc /tmp/build/Main.kt -include-runtime -d /tmp/build/main.jar && java -XX:-UsePerfData -Xmx128m -jar /tmp/build/main.jar`},
+	},
+	"csharp": {
+		memoryMB: 512,
+		command: []string{"sh", "-c",
+			`mkdir -p /tmp/build && cat > /tmp/build/main.cs && mcs -out:/tmp/build/snippet.exe /tmp/build/main.cs && mono /tmp/build/snippet.exe`},
+	},
 }
 
 const dockerAvailableTTL = 15 * time.Second

@@ -45,6 +45,9 @@ var SupportedLanguages = []Language{
 	{ID: "cpp", Name: "C++"},
 	{ID: "php", Name: "PHP"},
 	{ID: "ruby", Name: "Ruby"},
+	{ID: "rust", Name: "Rust"},
+	{ID: "kotlin", Name: "Kotlin"},
+	{ID: "csharp", Name: "C#"},
 }
 
 var languageAliases = map[string]string{
@@ -55,6 +58,11 @@ var languageAliases = map[string]string{
 	"c++":        "cpp",
 	"cxx":        "cpp",
 	"rb":         "ruby",
+	"rs":         "rust",
+	"kt":         "kotlin",
+	"kts":        "kotlin",
+	"cs":         "csharp",
+	"c#":         "csharp",
 }
 
 // NormalizeLanguage maps common aliases (js, py, c++ ...) to canonical IDs.

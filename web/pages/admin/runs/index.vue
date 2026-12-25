@@ -30,7 +30,10 @@ const languageLabels: Record<string, string> = {
   c: 'C',
   cpp: 'C++',
   php: 'PHP',
-  ruby: 'Ruby'
+  ruby: 'Ruby',
+  rust: 'Rust',
+  kotlin: 'Kotlin',
+  csharp: 'C#'
 }
 
 const { data: stats, pending: statsPending, refresh: refreshStats } = await useAsyncData(

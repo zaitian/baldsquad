@@ -18,8 +18,8 @@ func TestRunLanguagesCatalog(t *testing.T) {
 		t.Fatalf("expected local runner, got %v", resp["runner"])
 	}
 	items := resp["items"].([]any)
-	if len(items) != 8 {
-		t.Fatalf("expected 8 supported languages, got %d", len(items))
+	if len(items) != 11 {
+		t.Fatalf("expected 11 supported languages, got %d", len(items))
 	}
 	ids := map[string]bool{}
 	for _, item := range items {
@@ -29,7 +29,7 @@ func TestRunLanguagesCatalog(t *testing.T) {
 			t.Fatalf("availability should be boolean: %v", row)
 		}
 	}
-	for _, lang := range []string{"javascript", "python", "go", "java", "c", "cpp", "php", "ruby"} {
+	for _, lang := range []string{"javascript", "python", "go", "java", "c", "cpp", "php", "ruby", "rust", "kotlin", "csharp"} {
 		if !ids[lang] {
 			t.Errorf("expected language %q in catalog", lang)
 		}

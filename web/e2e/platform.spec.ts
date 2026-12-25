@@ -168,6 +168,7 @@ test.describe('M4 平台化能力', () => {
     await page.getByPlaceholder('令牌名称，例如：CI 脚本 / 个人自动化').fill('E2E 学习令牌')
     await page.locator('.token-scope-option', { hasText: 'learning:write' }).locator('input').check()
     await page.getByRole('button', { name: '创建令牌' }).click()
+    await expect(tokenEl).not.toHaveText(token)
     const scopedToken = (await tokenEl.textContent())?.trim() || ''
     expect(scopedToken.startsWith('bs_')).toBeTruthy()
     const progressRes = await request.post('/api/chapters/1/progress', {
